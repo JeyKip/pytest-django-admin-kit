@@ -506,6 +506,14 @@ lines = page.inlines["lines"]
 assert lines.prefix == "lines"
 ```
 
+An inline's `forms` are its forms by position: the ones for saved objects first, then the empty
+ones, without the hidden template the admin copies new forms from. A form's `object` is the saved
+instance it stands for, asked from the database each time, or `None` for an empty form.
+
+```python
+assert [form.object for form in lines.forms] == [first_line, second_line, None, None, None]
+```
+
 **Teaching the package a widget.** The package reads and fills checkboxes, selects, and any
 single control named after its field. For any other widget, such as one your project draws
 itself, write a widget class and list it in your settings. From then on `value`, `fill`,

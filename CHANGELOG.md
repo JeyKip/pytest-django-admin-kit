@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - List the inlines of a create or edit page by the prefix their formsets post with `page.inlines`, in the order the admin shows them.
+- Read an inline's forms by position with `inline.forms`, without the hidden template, each with the saved instance it stands for in `form.object`, or `None`.
 
 ## [1.3.0] - 2026-11-25
 

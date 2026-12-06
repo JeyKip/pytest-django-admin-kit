@@ -972,7 +972,7 @@ class FormPage(ModelPage):
         # Each inline is a group the admin gives the id "<prefix>-group".
         for element in self._shown().locator("#content-main form div.inline-group").all():
             prefix = (element.get_attribute("id") or "")[: -len("-group")]
-            inlines[prefix] = Inline(element, prefix)
+            inlines[prefix] = Inline(element, prefix, parent_model=self._model, check=self._check)
         return inlines
 
     @property
