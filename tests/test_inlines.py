@@ -2,9 +2,10 @@
 fields, addressed by the prefix they post, in the order the admin shows them."""
 
 import pytest
+from django.contrib import admin
 
-from project.shop.admin import OrderAdmin, OrderLineInline
-from project.shop.models import Delivery, Order, OrderLine, Product
+from project.shop.admin import OrderAdmin, OrderLineInline, ProductAdmin
+from project.shop.models import Bundle, Delivery, Order, OrderLine, Product
 
 # The order admin's inlines in its order: the lines, named on the order side, and the
 # deliveries, under Django's default name.
@@ -13,6 +14,27 @@ PREFIXES = ["lines", "delivery_set"]
 # The empty forms an inline shows under the saved ones: Django's default `extra`, which the
 # order admin's inlines keep.
 EXTRA = 3
+
+
+# Inlines of a product, one for each foreign key that points at the product: the order lines
+# through `OrderLine.product`, the bundles the product leads through `Bundle.lead`, and the
+# bundles it replaces in through `Bundle.replacement`. A bundle has two foreign keys to the
+# product, so each bundle inline sets `fk_name` to pick one. All three keys are hidden with "+",
+# so they have no name on the product's side, and the admin posts the inlines under "-1", "-2"
+# and "-3", in order. Two models are behind these empty names, so the name alone can't tell
+# which model an inline edits.
+class ProductLineInline(admin.TabularInline):
+    model = OrderLine
+
+
+class LeadBundleInline(admin.TabularInline):
+    model = Bundle
+    fk_name = "lead"
+
+
+class ReplacementBundleInline(admin.TabularInline):
+    model = Bundle
+    fk_name = "replacement"
 
 
 @pytest.fixture
@@ -25,6 +47,17 @@ def order_lines(order, product):
     return [
         OrderLine.objects.create(order=order, product=product, quantity=2),
         OrderLine.objects.create(order=order, product=product, quantity=5),
+    ]
+
+
+@pytest.fixture
+def product_relations(order, product):
+    """An order line of the product, a bundle it leads and a bundle it replaces in, one for each
+    hidden relation the inlines above edit."""
+    return [
+        OrderLine.objects.create(order=order, product=product),
+        Bundle.objects.create(name="Starter kit", lead=product),
+        Bundle.objects.create(name="Spare kit", replacement=product),
     ]
 
 
@@ -156,3 +189,48 @@ def test_a_second_inline_of_the_same_relation_stands_for_its_objects(
         None,
         None,
     ]
+
+
+def test_inlines_of_hidden_relations_stand_for_their_objects(
+    admin_ui, superuser, product, product_relations, monkeypatch
+):
+    """The admin numbers every inline of a relation without a name, so the prefixes are "-1",
+    "-2" and "-3", and they name no relation. Each is matched to its class in `inlines`."""
+    monkeypatch.setattr(
+        ProductAdmin, "inlines", (ProductLineInline, LeadBundleInline, ReplacementBundleInline)
+    )
+    admin_ui.login(superuser)
+
+    page = admin_ui.edit(product)
+
+    assert list(page.inlines) == ["-1", "-2", "-3"]
+    assert [inline.forms[0].object for inline in page.inlines.values()] == product_relations
+
+
+def test_an_inline_get_inlines_returns_stands_for_the_objects_of_the_relation_it_names(
+    admin_ui, superuser, order, order_lines, monkeypatch
+):
+    """With nothing in `inlines`, the model comes from the relation the prefix names."""
+    monkeypatch.setattr(OrderAdmin, "inlines", ())
+    monkeypatch.setattr(OrderAdmin, "get_inlines", lambda self, request, obj: (OrderLineInline,))
+    admin_ui.login(superuser)
+
+    page = admin_ui.edit(order)
+
+    assert [form.object for form in page.inlines["lines"].forms] == [*order_lines, None, None, None]
+
+
+def test_an_inline_get_inlines_returns_for_a_hidden_relation_of_several_models_has_no_object(
+    admin_ui, superuser, product, product_relations, monkeypatch
+):
+    """Without a class in `inlines`, a prefix like "-1" only says the relation has no name, and
+    both the order lines and the bundles have one of those, so the model can't be told."""
+    monkeypatch.setattr(
+        ProductAdmin, "get_inlines", lambda self, request, obj: (ProductLineInline,)
+    )
+    admin_ui.login(superuser)
+
+    page = admin_ui.edit(product)
+
+    assert list(page.inlines) == ["-1"]
+    assert page.inlines["-1"].forms[0].object is None
