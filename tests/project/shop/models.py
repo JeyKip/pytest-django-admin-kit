@@ -118,3 +118,42 @@ class Bundle(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class Order(models.Model):
+    """A model whose objects own others, which its admin edits in inlines on the same page: the
+    lines in a table and the deliveries one under another. A closed order is read-only."""
+
+    reference = models.CharField(max_length=20)
+    closed = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.reference
+
+
+class OrderLine(models.Model):
+    """One line of an order, edited in a table. Named on the order side, so its inline posts
+    under the name `lines`."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="+")
+    quantity = models.PositiveIntegerField(default=1, help_text="How many of the product.")
+    note = models.CharField(max_length=100, blank=True)
+
+    def __str__(self):
+        return f"{self.quantity} x {self.product}"
+
+
+class Delivery(models.Model):
+    """One delivery of an order, edited in a box of its own. It keeps Django's default name on
+    the order side, so its inline posts under the name `delivery_set`."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE)
+    address = models.CharField(max_length=200)
+    shipped_on = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = "deliveries"
+
+    def __str__(self):
+        return self.address

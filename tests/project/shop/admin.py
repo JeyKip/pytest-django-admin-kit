@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from .models import Bundle, Category, Feed, Manual, Product
+from .models import Bundle, Category, Delivery, Feed, Manual, Order, OrderLine, Product
 from .widgets import Shelf, SwatchPicker
 
 # A message level between Django's warning (30) and error (40), with no tag of its own.
@@ -357,3 +357,17 @@ class BundleAdmin(admin.ModelAdmin):
     filter_vertical = ("sections",)
     autocomplete_fields = ("lead", "add_ons")
     raw_id_fields = ("replacement", "spares")
+
+
+class OrderLineInline(admin.TabularInline):
+    model = OrderLine
+
+
+class DeliveryInline(admin.StackedInline):
+    model = Delivery
+
+
+# An order with its lines in a table and its deliveries one under another, in that order.
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    inlines = (OrderLineInline, DeliveryInline)

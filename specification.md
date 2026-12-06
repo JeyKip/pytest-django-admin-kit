@@ -3868,7 +3868,8 @@ Relational controls:
 Reading:
 
 * the inlines of a create or edit page, tabular and stacked, addressed by the prefix their
-  formset posts, the way fields are addressed by name, in the order the admin shows them;
+  formset posts, the way fields are addressed by name, in the order the admin shows them
+  (done);
 * an inline's forms by position, without the hidden template the admin copies new forms from,
   each with the object it stands for and its fields by name, read through the field API of
   sections 10 to 13;

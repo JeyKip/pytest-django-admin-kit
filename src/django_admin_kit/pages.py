@@ -32,6 +32,7 @@ from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
 from .errors import ValidationErrors
 from .fields import Fields, Fieldset, FormField
 from .filters import ChangelistFilters
+from .inlines import Inline, Inlines
 from .messages import Messages
 from .normalize import integer
 from .rendered import text_of
@@ -961,6 +962,18 @@ class FormPage(ModelPage):
             )
             for element in page.locator("form > div > fieldset.module").all()
         ]
+
+    @property
+    def inlines(self) -> Inlines:
+        """The inlines the form draws under its own fields, by the prefix their formsets
+        post, in the order the admin shows them. A form without inlines has none.
+        """
+        inlines = Inlines()
+        # Each inline is a group the admin gives the id "<prefix>-group".
+        for element in self._shown().locator("#content-main form div.inline-group").all():
+            prefix = (element.get_attribute("id") or "")[: -len("-group")]
+            inlines[prefix] = Inline(element, prefix)
+        return inlines
 
     @property
     def required_fields(self) -> set[str]:

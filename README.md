@@ -493,6 +493,19 @@ page.populate(manual)                       # its stored files are uploaded agai
 page.populate(SimpleNamespace(name="Widget", price="19.99"))
 ```
 
+**Finding a form's inlines.** `page.inlines` lists the inlines the admin draws under the form's
+own fields, tabular and stacked, in the order it shows them. Each one is addressed by the prefix
+its formset posts, the name of the relation on the parent's side, as a field is addressed by its
+name rather than its label.
+
+```python
+page = admin_ui.edit(order)
+
+assert list(page.inlines) == ["lines", "delivery_set"]
+lines = page.inlines["lines"]
+assert lines.prefix == "lines"
+```
+
 **Teaching the package a widget.** The package reads and fills checkboxes, selects, and any
 single control named after its field. For any other widget, such as one your project draws
 itself, write a widget class and list it in your settings. From then on `value`, `fill`,
