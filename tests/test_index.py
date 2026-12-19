@@ -22,8 +22,8 @@ def test_a_superuser_sees_every_app_and_model_in_the_admins_order(admin_ui, supe
     assert page.models_for("Shop") == [Bundle, Category, Feed, Manual, Order, Product]
 
 
-def test_an_app_the_index_does_not_show_is_reported_not_guessed(admin_ui, viewer):
-    admin_ui.login(viewer)
+def test_an_app_the_index_does_not_show_is_reported_not_guessed(admin_ui, product_viewer):
+    admin_ui.login(product_viewer)
 
     with pytest.raises(LookupError) as error:
         admin_ui.index().models_for("Billing")
@@ -40,8 +40,8 @@ def test_an_empty_index_says_so_when_asked_for_an_app(admin_ui, outsider):
         admin_ui.index().models_for("Shop")
 
 
-def test_a_user_sees_only_the_apps_and_models_they_have_a_permission_on(admin_ui, viewer):
-    admin_ui.login(viewer)
+def test_a_user_sees_only_the_apps_and_models_they_have_a_permission_on(admin_ui, product_viewer):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.index()
 
@@ -49,9 +49,9 @@ def test_a_user_sees_only_the_apps_and_models_they_have_a_permission_on(admin_ui
     assert page.models == [Product]
 
 
-def test_a_model_the_user_may_only_add_is_still_listed(admin_ui, adder):
+def test_a_model_the_user_may_only_add_is_still_listed(admin_ui, product_adder):
     """The admin lists it without a changelist link, so links are not what is read."""
-    admin_ui.login(adder)
+    admin_ui.login(product_adder)
 
     page = admin_ui.index()
 

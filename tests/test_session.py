@@ -340,8 +340,8 @@ def test_a_path_with_a_query_string_opens_where_it_was_asked(admin_ui, superuser
     assert page.native.locator("#result_list tbody tr").count() == 1
 
 
-def test_a_query_string_does_not_hide_a_refusal_in_place(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_query_string_does_not_hide_a_refusal_in_place(admin_ui, product_adder):
+    admin_ui.login(product_adder)
 
     page = admin_ui.open(f"{admin_ui.url.list(Product)}?q=Bolt")
 

@@ -61,8 +61,8 @@ def test_the_edit_page_is_left_for_the_confirmation(admin_ui, left_for, product,
     assert str(failure.value) == left_for(admin_ui.url.delete(product))
 
 
-def test_a_user_who_may_not_delete_has_no_delete_link_to_follow(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_a_user_who_may_not_delete_has_no_delete_link_to_follow(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
     page = admin_ui.edit(product)
 
     with pytest.raises(LookupError) as failure:
@@ -120,8 +120,8 @@ def test_confirming_what_cannot_be_confirmed_deletes_nothing(category, protected
     assert Category.objects.filter(pk=category.pk).exists()
 
 
-def test_a_refused_confirmation_has_nothing_to_confirm_to_read(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_a_refused_confirmation_has_nothing_to_confirm_to_read(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
     page = admin_ui.delete(product)
 
     with pytest.raises(LookupError) as failure:

@@ -204,8 +204,8 @@ def test_another_kind_of_page_at_the_same_address_is_a_plain_admin_page(admin_ui
     assert result.page.title == "Are you sure?"
 
 
-def test_a_save_by_a_user_who_may_not_view_the_list_leads_to_the_index(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_save_by_a_user_who_may_not_view_the_list_leads_to_the_index(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.create(Product)
     page.populate(WIDGET)
 
@@ -240,8 +240,8 @@ def test_an_action_the_page_does_not_offer_submits_nothing(admin_ui, superuser):
     assert not Product.objects.exists()
 
 
-def test_saving_a_page_that_offers_no_save_names_no_actions(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_saving_a_page_that_offers_no_save_names_no_actions(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
     page = admin_ui.edit(product)
 
     with pytest.raises(LookupError) as failure:
@@ -298,8 +298,8 @@ def test_adding_another_carries_the_same_page_now_empty(filled):
     assert filled.fields["name"].value == ""
 
 
-def test_a_user_who_may_not_add_cannot_add_another(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_a_user_who_may_not_add_cannot_add_another(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
     page = admin_ui.edit(product)
 
     with pytest.raises(LookupError) as failure:
@@ -399,9 +399,9 @@ def test_a_save_that_leads_to_the_changelist_is_redirected_to_the_list(saved):
     assert saved.redirected_to_list(Product)
 
 
-def test_a_save_that_leads_to_the_index_is_redirected_to_the_index(admin_ui, adder):
-    """The adder may not view the changelist, so the admin sends them to the index."""
-    admin_ui.login(adder)
+def test_a_save_that_leads_to_the_index_is_redirected_to_the_index(admin_ui, product_adder):
+    """The product adder may not view the changelist, so the admin sends them to the index."""
+    admin_ui.login(product_adder)
     page = admin_ui.create(Product)
     page.populate(WIDGET)
 

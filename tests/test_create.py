@@ -21,8 +21,8 @@ def test_the_add_page_says_what_it_is(admin_ui, superuser):
     assert page.subtitle == ""
 
 
-def test_a_user_who_may_only_add_reaches_the_add_page(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_user_who_may_only_add_reaches_the_add_page(admin_ui, product_adder):
+    admin_ui.login(product_adder)
 
     page = admin_ui.create(Product)
 
@@ -30,8 +30,8 @@ def test_a_user_who_may_only_add_reaches_the_add_page(admin_ui, adder):
     assert page.destination == admin_ui.url.create(Product)
 
 
-def test_a_viewer_is_refused_in_place(admin_ui, viewer):
-    admin_ui.login(viewer)
+def test_a_viewer_is_refused_in_place(admin_ui, product_viewer):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.create(Product)
 
@@ -40,9 +40,9 @@ def test_a_viewer_is_refused_in_place(admin_ui, viewer):
     assert page.destination == admin_ui.url.create(Product)
 
 
-def test_an_editor_is_refused_in_place(admin_ui, editor):
+def test_an_editor_is_refused_in_place(admin_ui, product_editor):
     """Changing products is one permission; adding one is another."""
-    admin_ui.login(editor)
+    admin_ui.login(product_editor)
 
     page = admin_ui.create(Product)
 

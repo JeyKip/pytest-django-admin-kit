@@ -313,8 +313,8 @@ def test_a_popup_the_admin_refuses_says_so(admin_ui, superuser):
     assert not popup.works
 
 
-def test_a_user_who_may_not_add_related_objects_gets_no_popup(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_a_user_who_may_not_add_related_objects_gets_no_popup(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
     page = admin_ui.edit(product)
 
     with pytest.raises(LookupError) as failure:
@@ -323,8 +323,10 @@ def test_a_user_who_may_not_add_related_objects_gets_no_popup(admin_ui, editor, 
     assert str(failure.value) == "The field 'category' offers no way to add a related object."
 
 
-def test_a_user_who_may_not_change_related_objects_gets_no_popup(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_a_user_who_may_not_change_related_objects_gets_no_popup(
+    admin_ui, product_editor, released
+):
+    admin_ui.login(product_editor)
     page = admin_ui.edit(released)
 
     with pytest.raises(LookupError) as failure:

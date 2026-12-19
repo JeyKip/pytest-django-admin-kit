@@ -21,9 +21,9 @@ def test_the_change_page_names_the_object(admin_ui, superuser, product):
     assert page.subtitle == "Widget"
 
 
-def test_a_viewer_gets_the_page_read_only(admin_ui, viewer, product):
+def test_a_viewer_gets_the_page_read_only(admin_ui, product_viewer, product):
     """The title is how the admin tells the user what they may do here."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -33,8 +33,8 @@ def test_a_viewer_gets_the_page_read_only(admin_ui, viewer, product):
     assert page.subtitle == "Widget"
 
 
-def test_an_editor_gets_the_page_to_change(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_an_editor_gets_the_page_to_change(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(product)
 
@@ -44,8 +44,8 @@ def test_an_editor_gets_the_page_to_change(admin_ui, editor, product):
     assert page.subtitle == "Widget"
 
 
-def test_a_user_who_may_only_add_is_refused_in_place(admin_ui, adder, product):
-    admin_ui.login(adder)
+def test_a_user_who_may_only_add_is_refused_in_place(admin_ui, product_adder, product):
+    admin_ui.login(product_adder)
 
     page = admin_ui.edit(product)
 

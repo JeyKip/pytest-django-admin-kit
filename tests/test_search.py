@@ -11,8 +11,8 @@ def test_a_changelist_with_search_fields_offers_a_search(admin_ui, superuser):
     assert admin_ui.list(Product).can_search is True
 
 
-def test_a_user_who_may_only_view_is_offered_the_search_too(admin_ui, viewer):
-    admin_ui.login(viewer)
+def test_a_user_who_may_only_view_is_offered_the_search_too(admin_ui, product_viewer):
+    admin_ui.login(product_viewer)
 
     assert admin_ui.list(Product).can_search is True
 
@@ -23,8 +23,8 @@ def test_a_changelist_without_search_fields_offers_no_search(admin_ui, superuser
     assert admin_ui.list(Feed).can_search is False
 
 
-def test_a_page_that_did_not_open_cannot_say_whether_it_offers_a_search(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_cannot_say_whether_it_offers_a_search(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -199,8 +199,8 @@ def test_the_term_is_what_the_box_shows_now(admin_ui, superuser, products):
     assert [row["name"].value for row in page.rows] == ["Bolt"]
 
 
-def test_a_page_that_did_not_open_cannot_show_a_term(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_cannot_show_a_term(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -248,8 +248,8 @@ def test_opening_with_a_term_refuses_a_changelist_without_search_fields(admin_ui
         admin_ui.list(Feed, search="anything")
 
 
-def test_a_refused_user_opening_with_a_term_gets_a_denied_page(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_refused_user_opening_with_a_term_gets_a_denied_page(admin_ui, product_adder):
+    admin_ui.login(product_adder)
 
     page = admin_ui.list(Product, search="Bolt")
 

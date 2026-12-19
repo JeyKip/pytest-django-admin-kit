@@ -224,10 +224,10 @@ def test_a_control_no_widget_class_recognizes_is_reported_when_filled(admin_ui, 
     )
 
 
-def test_a_viewer_has_no_field_to_fill(admin_ui, viewer, product):
+def test_a_viewer_has_no_field_to_fill(admin_ui, product_viewer, product):
     """A user who may only view gets every field rendered only, so none of them takes
     a value, not even the ones an editor would type into."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -263,10 +263,12 @@ def test_a_dictionary_fills_the_fields_it_names(admin_ui, superuser, category):
     assert page.fields["category"].value == (str(category.pk), "Tools")
 
 
-def test_a_change_page_takes_a_new_value_for_every_field(admin_ui, editor, product, category):
+def test_a_change_page_takes_a_new_value_for_every_field(
+    admin_ui, product_editor, product, category
+):
     """The form comes with the record's own values, and populating replaces each one it
     names rather than adding to it."""
-    admin_ui.login(editor)
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(product)
     page.populate(
@@ -366,8 +368,8 @@ def test_a_keyword_the_form_has_no_field_for_is_ignored(admin_ui, superuser):
     assert "color" not in page.fields
 
 
-def test_a_viewer_has_nothing_to_populate(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_a_viewer_has_nothing_to_populate(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
     page.populate({"name": "Gadget"})
@@ -375,8 +377,8 @@ def test_a_viewer_has_nothing_to_populate(admin_ui, viewer, product):
     assert page.fields["name"].value == "Widget"
 
 
-def test_a_form_that_did_not_open_has_nothing_to_populate(admin_ui, viewer):
-    admin_ui.login(viewer)
+def test_a_form_that_did_not_open_has_nothing_to_populate(admin_ui, product_viewer):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.create(Product)
 
@@ -432,10 +434,12 @@ def test_a_model_instance_fills_the_add_page(admin_ui, superuser, released, cate
     assert page.fields["category"].value == (str(category.pk), "Tools")
 
 
-def test_an_object_that_holds_nothing_clears_what_the_page_showed(admin_ui, editor, released):
+def test_an_object_that_holds_nothing_clears_what_the_page_showed(
+    admin_ui, product_editor, released
+):
     """A record whose nullable fields are unset empties the date and puts the select
     back on its blank option, rather than leaving the old values standing."""
-    admin_ui.login(editor)
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
     page.populate(SimpleNamespace(released_on=None, category=None))
@@ -464,11 +468,11 @@ def test_a_keyword_wins_over_the_object_for_the_same_field(admin_ui, superuser, 
 
 
 def test_an_object_without_the_forms_names_leaves_the_change_page_as_it_was(
-    admin_ui, editor, released, category
+    admin_ui, product_editor, released, category
 ):
     """Silence is not an empty value: a source with none of the form's names changes
     nothing, so the record's own values stay on the form."""
-    admin_ui.login(editor)
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
     page.populate(SimpleNamespace(color="red"))

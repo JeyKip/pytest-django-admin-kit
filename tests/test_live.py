@@ -23,8 +23,8 @@ CHANGELIST_READERS = {
 }
 
 
-def test_a_cell_changed_in_place_reads_its_new_text(admin_ui, viewer, products):
-    admin_ui.login(viewer)
+def test_a_cell_changed_in_place_reads_its_new_text(admin_ui, product_viewer, products):
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
     cell = page.rows[0]["sku"]
     assert cell.value == "SKU-Bolt"
@@ -36,10 +36,10 @@ def test_a_cell_changed_in_place_reads_its_new_text(admin_ui, viewer, products):
     assert cell.value == "SKU-M8"
 
 
-def test_a_held_row_reads_the_record_now_at_its_position(admin_ui, viewer, products):
+def test_a_held_row_reads_the_record_now_at_its_position(admin_ui, product_viewer, products):
     """A row is a position, the way a locator's `nth` is, so the Nut moving up into the
     first place is what the first row reads."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
     row = page.rows[0]
     assert row["name"].value == "Bolt"
@@ -60,8 +60,8 @@ def test_the_fields_read_again_leave_out_one_a_script_removed(admin_ui, superuse
     assert "quantity" in before
 
 
-def test_the_object_behind_a_row_is_read_as_it_is_stored_now(admin_ui, viewer, products):
-    admin_ui.login(viewer)
+def test_the_object_behind_a_row_is_read_as_it_is_stored_now(admin_ui, product_viewer, products):
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
     row = page.rows[0]
     assert row.object.name == "Bolt"
@@ -73,9 +73,9 @@ def test_the_object_behind_a_row_is_read_as_it_is_stored_now(admin_ui, viewer, p
 
 @pytest.mark.parametrize("read", CHANGELIST_READERS.values(), ids=CHANGELIST_READERS.keys())
 def test_a_changelist_the_browser_left_fails_at_once_when_read(
-    admin_ui, left_for, viewer, products, read
+    admin_ui, left_for, product_viewer, products, read
 ):
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
     row = page.rows[0]
     cell = row["name"]
@@ -89,9 +89,9 @@ def test_a_changelist_the_browser_left_fails_at_once_when_read(
 
 
 def test_another_kind_of_page_at_the_same_address_fails_at_once(
-    admin_ui, left_for, viewer, products
+    admin_ui, left_for, product_viewer, products
 ):
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
     page.native.route(
         admin_ui.absolute(admin_ui.url.list(Product)),

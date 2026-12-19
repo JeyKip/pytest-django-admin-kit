@@ -26,7 +26,7 @@ class ProductForm(forms.ModelForm):
         fields = "__all__"
 
     # The model lets the release date be blank; the form requires it. That gives the
-    # suite a field whose requiredness only the rendered form can tell. Set here rather
+    # suite a field that only the rendered form can tell is required. Set here rather
     # than by redeclaring the field, so the admin's date widget stays. A user who may
     # only view gets a form with no fields at all, hence the check.
     def __init__(self, *args, **kwargs):

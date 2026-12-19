@@ -12,7 +12,7 @@ It should allow developers to verify:
 * changelist columns, record counts, and row contents (done);
 * create and edit form fields, including their labels, initial values, and choices (done);
 * editable and rendered-only field values (done);
-* requiredness of create and edit form fields (done);
+* whether create and edit form fields are required (done);
 * automatic population of form fields; (done)
 * submit actions and where the admin navigates after an operation; (done)
 * validation errors displayed by Django Admin; (done)
@@ -1723,7 +1723,7 @@ and the editable fields are the required and the optional ones together. (done)
 
 # 13. Field Metadata (done)
 
-Beyond existence and requiredness, a field exposes what the admin says about it.
+Beyond whether it exists and is required, a field exposes what the admin says about it.
 
 ## 13.1 Labels (done)
 
@@ -2530,7 +2530,7 @@ assert result.page.fields["price"].value == "19.99"    # done
 
 The re-rendered form is the result's page (section 16.4), the same page object that was
 submitted, read as it is now (section 3.9). It exposes the full field API of sections 10 to 13,
-so requiredness, choices, and rendered-only state remain inspectable after a failed submission.
+so the required flag, choices, and rendered-only state remain inspectable after a failed submission.
 (done)
 
 A browser never keeps a chosen file, so a file field comes back as the admin renders it: empty
@@ -3483,7 +3483,7 @@ Once registered, such a field participates in field inspection, population, and 
 any other.
 
 Most of what a field tells a test comes from the box the admin draws around it and holds for any
-widget: its name, label, requiredness, whether it is editable, and its errors. Only three things
+widget: its name, label, whether it is required or editable, and its errors. Only three things
 depend on the control inside: `value`, `fill` and `choices`. `populate` (section 14) fills
 through `fill`, and the check that a form rendered back what was submitted (section 26) reads
 through `value`, so a field whose control the package can read and fill takes part in all of

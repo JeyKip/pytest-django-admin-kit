@@ -35,10 +35,10 @@ def opened(admin_ui, request, user, page):
         ("superuser", "product's edit page", {SAVE, CONTINUE, ADD_ANOTHER}),
         ("superuser", "product's create page", {SAVE, CONTINUE, ADD_ANOTHER}),
         ("superuser", "released product's edit page", {SAVE, CONTINUE, ADD_ANOTHER}),
-        ("editor", "product's edit page", {SAVE, CONTINUE}),
-        # Continuing would open the object's page, which the adder may not view.
-        ("adder", "product's create page", {SAVE, ADD_ANOTHER}),
-        ("viewer", "product's edit page", set()),
+        ("product_editor", "product's edit page", {SAVE, CONTINUE}),
+        # Continuing would open the object's page, which the product adder may not view.
+        ("product_adder", "product's create page", {SAVE, ADD_ANOTHER}),
+        ("product_viewer", "product's edit page", set()),
         ("superuser", "feed's edit page", {SAVE, CONTINUE, SAVE_AS_NEW, "_refresh"}),
         ("superuser", "feed's create page", {SAVE, CONTINUE, ADD_ANOTHER}),
     ],
@@ -54,8 +54,8 @@ def test_a_form_offers_the_actions_the_admin_gives_its_user(admin_ui, request, u
         ("superuser", "product's create page", False),
         # The shop's rule: a released product stays on record.
         ("superuser", "released product's edit page", False),
-        ("editor", "product's edit page", False),
-        ("viewer", "product's edit page", False),
+        ("product_editor", "product's edit page", False),
+        ("product_viewer", "product's edit page", False),
         ("superuser", "feed's edit page", True),
     ],
 )
@@ -73,8 +73,8 @@ def test_the_actions_are_the_names_the_buttons_post(admin_ui, superuser, product
     assert page.actions == {"_save", "_continue", "_addanother"}
 
 
-def test_an_action_is_looked_up_by_constant_or_by_name(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_an_action_is_looked_up_by_constant_or_by_name(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(product)
 
@@ -84,8 +84,8 @@ def test_an_action_is_looked_up_by_constant_or_by_name(admin_ui, editor, product
     assert not page.has_action("_approve")
 
 
-def test_each_admin_action_has_its_own_check(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_each_admin_action_has_its_own_check(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(product)
 
@@ -108,8 +108,8 @@ def test_an_admin_that_copies_records_offers_save_as_new_in_its_checks(admin_ui,
     assert page.can_delete
 
 
-def test_a_refused_page_has_no_actions_to_read(admin_ui, adder, product):
-    admin_ui.login(adder)
+def test_a_refused_page_has_no_actions_to_read(admin_ui, product_adder, product):
+    admin_ui.login(product_adder)
 
     page = admin_ui.edit(product)
 
@@ -122,8 +122,8 @@ def test_a_refused_page_has_no_actions_to_read(admin_ui, adder, product):
     )
 
 
-def test_a_refused_page_has_no_delete_link_to_read(admin_ui, adder, product):
-    admin_ui.login(adder)
+def test_a_refused_page_has_no_delete_link_to_read(admin_ui, product_adder, product):
+    admin_ui.login(product_adder)
 
     page = admin_ui.edit(product)
 

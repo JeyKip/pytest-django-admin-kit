@@ -106,16 +106,18 @@ def test_the_actions_read_as_a_mapping(admin_ui, superuser, products):
     assert [action.label for action in page.actions.values()] == list(PRODUCT_ACTIONS.values())
 
 
-def test_a_user_who_may_not_delete_is_offered_the_admins_own_actions(admin_ui, editor, products):
-    admin_ui.login(editor)
+def test_a_user_who_may_not_delete_is_offered_the_admins_own_actions(
+    admin_ui, product_editor, products
+):
+    admin_ui.login(product_editor)
 
     page = admin_ui.list(Product)
 
     assert list(page.actions) == ["mark_inactive", "open_first"]
 
 
-def test_a_user_who_may_only_view_is_offered_no_actions(admin_ui, viewer, products):
-    admin_ui.login(viewer)
+def test_a_user_who_may_only_view_is_offered_no_actions(admin_ui, product_viewer, products):
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
 
     assert list(page.actions) == []
@@ -175,13 +177,13 @@ def test_an_action_keeps_working_after_the_page_loads_again(admin_ui, superuser,
     assert action.label == "Mark selected products as inactive"
 
 
-def test_an_action_the_page_no_longer_offers_raises(admin_ui, editor, products):
-    """The editor loses the permission the action needs, and the page loads again."""
-    admin_ui.login(editor)
+def test_an_action_the_page_no_longer_offers_raises(admin_ui, product_editor, products):
+    """The product editor loses the permission the action needs, and the page loads again."""
+    admin_ui.login(product_editor)
     page = admin_ui.list(Product)
     action = page.actions["mark_inactive"]
 
-    editor.user_permissions.remove(Permission.objects.get(codename="change_product"))
+    product_editor.user_permissions.remove(Permission.objects.get(codename="change_product"))
     page.search("Bolt")
 
     with pytest.raises(LookupError) as failure:
@@ -201,8 +203,8 @@ def test_two_action_bars_list_the_actions_once(admin_ui, monkeypatch, superuser,
     assert page.actions["mark_inactive"].label == "Mark selected products as inactive"
 
 
-def test_a_page_that_did_not_open_has_no_actions_to_read(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_has_no_actions_to_read(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -297,8 +299,10 @@ def test_deselecting_every_row_when_none_is_selected_changes_nothing(admin_ui, s
     assert selection(page) == [False, False, False]
 
 
-def test_rows_offered_no_actions_read_unselected_and_cannot_be_selected(admin_ui, viewer, products):
-    admin_ui.login(viewer)
+def test_rows_offered_no_actions_read_unselected_and_cannot_be_selected(
+    admin_ui, product_viewer, products
+):
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
     row = page.rows[0]
 
@@ -381,12 +385,12 @@ def test_an_action_that_leads_elsewhere_returns_the_page_it_leads_to(admin_ui, s
     assert landed.works
 
 
-def test_an_action_the_page_no_longer_offers_is_not_run(admin_ui, editor, products):
-    """The editor loses the permission the action needs, and the page loads again."""
-    admin_ui.login(editor)
+def test_an_action_the_page_no_longer_offers_is_not_run(admin_ui, product_editor, products):
+    """The product editor loses the permission the action needs, and the page loads again."""
+    admin_ui.login(product_editor)
     page = admin_ui.list(Product)
     action = page.actions["mark_inactive"]
-    editor.user_permissions.remove(Permission.objects.get(codename="change_product"))
+    product_editor.user_permissions.remove(Permission.objects.get(codename="change_product"))
     page.search("Bolt")
     loads = collect_page_loads(page)
 
@@ -619,8 +623,10 @@ def test_an_admin_without_the_selection_counter_offers_no_selection_across_pages
     assert selection(page) == [False, False]
 
 
-def test_a_changelist_offered_no_actions_selects_nothing_across_pages(admin_ui, viewer, paged):
-    admin_ui.login(viewer)
+def test_a_changelist_offered_no_actions_selects_nothing_across_pages(
+    admin_ui, product_viewer, paged
+):
+    admin_ui.login(product_viewer)
     page = admin_ui.list(Product)
 
     assert not page.selects_across_pages

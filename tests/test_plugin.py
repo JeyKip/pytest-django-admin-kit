@@ -63,7 +63,17 @@ def test_a_project_gets_only_the_plugins_fixtures(tmp_path):
         "admin_ui_widgets",
         "admin_ui_driving",
     } <= listed
-    assert not {"superuser", "viewer", "editor", "adder", "customer", "product"} & listed
+    assert (
+        not {
+            "superuser",
+            "product_viewer",
+            "product_editor",
+            "product_adder",
+            "customer",
+            "product",
+        }
+        & listed
+    )
 
 
 def test_the_plugin_pulls_no_admin_imports_into_startup():
