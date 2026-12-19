@@ -58,6 +58,14 @@ def editor(db):
 
 
 @pytest.fixture
+def order_viewer(db):
+    """May look at orders, with their lines and deliveries, and nothing else."""
+    user = User.objects.create_user(username="olga", is_staff=True)
+    grant(user, "view_order", "view_orderline", "view_delivery")
+    return user
+
+
+@pytest.fixture
 def adder(db):
     """May add products and nothing else, which lists the model on the index without a
     link and is not enough to open its changelist."""

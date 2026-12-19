@@ -8,7 +8,7 @@ the way a field is addressed by its name.
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Dict
+from typing import TYPE_CHECKING, Any, Callable, Dict
 
 from django.contrib.admin import ModelAdmin
 from django.contrib.admin.options import InlineModelAdmin
@@ -16,7 +16,16 @@ from django.db.models import Model
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from playwright.sync_api import Locator
 
-# The positions of the forms among the elements of an inline whose id starts with its prefix.
+from .fields import Fields, Fieldset
+
+if TYPE_CHECKING:
+    from .normalize import Normalizers
+    from .pages import FormPage
+    from .widgets import Widgets
+
+# The forms among the elements of an inline whose id starts with its prefix, as pairs of the
+# element's position and the prefix the form's controls post under, such as "lines-0".
+#
 # A form's id is "<prefix>-<number>". Other elements there have such an id too: the heading
 # ("<prefix>-heading"), the template the admin copies new forms from ("<prefix>-empty"), and the
 # forms of an inline nested in a form by a third-party app ("<prefix>-0-items-0"). They are all
@@ -24,10 +33,22 @@ from playwright.sync_api import Locator
 # rather than one per element. Only the ids are used, not the classes the admin gives a form:
 # Django's own script needs the ids to add and number forms, so a custom inline template keeps
 # them, but it may give its forms other classes.
-_FORM_POSITIONS = """(elements, prefix) => elements
-    .map((element, position) => [element.id, position])
-    .filter(([id]) => id.startsWith(prefix + "-") && /^[0-9]+$/.test(id.slice(prefix.length + 1)))
-    .map(([, position]) => position)"""
+#
+# One exception: Django 3.2 gives the id "<prefix>-empty" to the last form whenever the user may
+# not add, when the admin draws no template. Its controls still post under its number. Only the
+# template has the class `empty-form`, so that class tells the two apart.
+_FORMS = """(elements, prefix) => {
+    const forms = [];
+    elements.forEach((element, position) => {
+        const rest = element.id.slice(prefix.length + 1);
+        if (/^[0-9]+$/.test(rest)) {
+            forms.push([position, element.id]);
+        } else if (rest === "empty" && !element.classList.contains("empty-form")) {
+            forms.push([position, `${prefix}-${forms.length}`]);
+        }
+    });
+    return forms;
+}"""
 
 
 class Inline:
@@ -35,7 +56,8 @@ class Inline:
 
     ``element`` is the box the admin draws around the whole inline. ``parent_admin`` is the
     model admin of the form the inline is on. ``check`` is run before every read, and fails
-    when the browser no longer shows the page the inline is on.
+    when the browser no longer shows the page the inline is on. The other arguments are what
+    the fields of its forms are built with, as ``FormField`` describes them.
     """
 
     def __init__(
@@ -44,12 +66,20 @@ class Inline:
         prefix: str,
         *,
         parent_admin: ModelAdmin,
+        language: str,
         check: Callable[[], None],
+        normalizers: Normalizers,
+        widgets: Widgets,
+        page: FormPage,
     ) -> None:
         self._element = element
         self._prefix = prefix
         self._parent_admin = parent_admin
+        self._language = language
         self._check = check
+        self._normalizers = normalizers
+        self._widgets = widgets
+        self._page = page
 
     @property
     def prefix(self) -> str:
@@ -71,11 +101,22 @@ class Inline:
         """
         self._check()
         candidates = self._element.locator(f'[id^="{self._prefix}-"]')
-        positions = candidates.evaluate_all(_FORM_POSITIONS, self._prefix)
+        found = candidates.evaluate_all(_FORMS, self._prefix)
         model = _inline_model(self._parent_admin, self._prefix)
+        admin = _inline_admin(self._parent_admin, self._prefix, model)
         return [
-            InlineForm(candidates.nth(position), model=model, check=self._check)
-            for position in positions
+            InlineForm(
+                candidates.nth(position),
+                prefix,
+                model=model,
+                language=self._language,
+                check=self._check,
+                normalizers=self._normalizers,
+                model_admin=admin,
+                widgets=self._widgets,
+                page=self._page,
+            )
+            for position, prefix in found
         ]
 
     def __repr__(self) -> str:
@@ -85,20 +126,34 @@ class Inline:
 class InlineForm:
     """One form of an inline, the one at its position.
 
-    ``element`` is the row or the box the admin draws the form in. ``model`` is the model the
-    inline edits, or ``None`` when it is not known. ``check`` is run before every read.
+    ``element`` is the row or the box the admin draws the form in, and ``prefix`` the one its
+    controls post under, such as ``"lines-0"``. ``model`` is the model the inline edits, or
+    ``None`` when it is not known. ``check`` is run before every read. The other arguments are
+    what the form's fields are built with, as ``FormField`` describes them.
     """
 
     def __init__(
         self,
         element: Locator,
+        prefix: str,
         *,
         model: type[Model] | None,
+        language: str,
         check: Callable[[], None],
+        normalizers: Normalizers,
+        model_admin: ModelAdmin | InlineModelAdmin,
+        widgets: Widgets,
+        page: FormPage,
     ) -> None:
         self._element = element
+        self._prefix = prefix
         self._model = model
+        self._language = language
         self._check = check
+        self._normalizers = normalizers
+        self._model_admin = model_admin
+        self._widgets = widgets
+        self._page = page
 
     @property
     def native(self) -> Locator:
@@ -117,10 +172,35 @@ class InlineForm:
             return None
         # Every form posts its object's primary key in a hidden input, which is empty in a
         # form that stands for no object yet.
-        name = f"{self._element.get_attribute('id')}-{self._model._meta.pk.name}"
+        name = f"{self._prefix}-{self._model._meta.pk.name}"
         pk = self._element.locator(f'input[name="{name}"]')
         value = pk.input_value() if pk.count() else ""
         return self._model._default_manager.get(pk=value) if value else None
+
+    @property
+    def fields(self) -> Fields:
+        """The form's fields, by name, in the order the admin presents them, read like the
+        fields of the page's own form.
+
+        A field is addressed by its name without the form's prefix: ``"quantity"``, not
+        ``"lines-0-quantity"``. A field the admin renders hidden is not here, as on the page.
+        """
+        self._check()
+        fields = Fields()
+        # A stacked form draws its fields in fieldsets, the way the page's own form does.
+        for element in self._element.locator(":scope > fieldset.module").all():
+            fieldset = Fieldset(
+                element,
+                language=self._language,
+                check=self._check,
+                normalizers=self._normalizers,
+                model_admin=self._model_admin,
+                widgets=self._widgets,
+                page=self._page,
+                prefix=self._prefix,
+            )
+            fields.update(fieldset.fields)
+        return fields
 
 
 class Inlines(Dict[str, Inline]):
@@ -157,6 +237,39 @@ def _inline_model(parent_admin: ModelAdmin, prefix: str) -> type[Model] | None:
         base = re.sub(r"-[0-9]+$", "", prefix)
         named = {relation.related_model for name, relation in relations if name == base}
     return named.pop() if len(named) == 1 else None
+
+
+def _inline_admin(
+    parent_admin: ModelAdmin, prefix: str, inline_model: type[Model] | None
+) -> ModelAdmin | InlineModelAdmin:
+    """The inline admin that draws the inline posted under ``prefix`` on a form of
+    ``parent_admin``, which decides what its rendered-only fields show for an empty value.
+
+    It is the class in the parent admin's ``inlines`` that posts under ``prefix``. A project's
+    ``get_inlines()`` can return other classes, but it needs a request, which the package does
+    not have, so two cases are read with the wrong text:
+
+    * a class ``get_inlines()`` returns in place of one in ``inlines`` for the same relation
+      posts under the same prefix, so it is read with the text of the class it replaced;
+    * a class for a relation ``inlines`` has no class for is not found. A plain inline admin for
+      ``inline_model`` stands in, which shows the site's text, as an inline admin that sets none
+      does.
+
+    With the default rules both still read as the text shown. Only a project that replaces the
+    ``empty`` rule sees the difference. When even the model is not known, the parent admin
+    stands in.
+    """
+    declared = _declared_inline(parent_admin, prefix)
+    if declared is not None:
+        return declared(parent_admin.model, parent_admin.admin_site)
+    if inline_model is None:
+        return parent_admin
+
+    # Django reads an inline's model from its class, so the stand-in needs a class of its own.
+    class StandInInline(InlineModelAdmin):  # type: ignore[misc]
+        model = inline_model
+
+    return StandInInline(parent_admin.model, parent_admin.admin_site)
 
 
 def _declared_inline(parent_admin: ModelAdmin, prefix: str) -> type[InlineModelAdmin] | None:

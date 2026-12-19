@@ -514,6 +514,27 @@ instance it stands for, asked from the database each time, or `None` for an empt
 assert [form.object for form in lines.forms] == [first_line, second_line, None, None, None]
 ```
 
+A form's `fields` are read and filled like the page's own, by name without the form's prefix.
+Each field's `html_name` is the name its control posts, with the prefix.
+
+```python
+deliveries = page.inlines["delivery_set"]
+fields = deliveries.forms[0].fields
+
+assert list(fields) == ["address", "shipped_on", "service", "tracking", "signed_by"]
+assert fields["address"].html_name == "delivery_set-0-address"
+assert fields["address"].required
+fields["shipped_on"].fill(date(2026, 2, 1))
+assert fields["tracking"].links == [("Track", f"/track/{delivery.pk}/")]
+```
+
+A rendered-only field shows the inline admin's own text for an empty value. The package finds the
+inline admin among the model admin's `inlines` by the prefix it posts, since it has no request to
+call `get_inlines()` with. So when `get_inlines()` returns another class for the same relation, its
+empty values are read with the text of the class in `inlines`, and a class for a relation `inlines`
+leaves out is read with the site's text. Values still read as the text shown. Only a project that
+replaces the `empty` rule sees the difference.
+
 **Teaching the package a widget.** The package reads and fills checkboxes, selects, and any
 single control named after its field. For any other widget, such as one your project draws
 itself, write a widget class and list it in your settings. From then on `value`, `fill`,
@@ -575,14 +596,18 @@ and its `fill` works on the file input next to it:
 ```python
 class ResubmitFileWidget:
     def marker(self, field):        # only a form rendered back with a cached upload
-        return f'input[type="hidden"][name="{field.name}_cache_key"]'
+        return f'input[type="hidden"][name="{field.html_name}_cache_key"]'
 
     def read(self, field):            # the cached file's name
         ...
 
     def fill(self, field, value):     # a new upload replaces the cached one
-        field.native.locator(f'input[type="file"][name="{field.name}"]').set_input_files(value)
+        field.native.locator(f'input[type="file"][name="{field.html_name}"]').set_input_files(value)
 ```
+
+`field.html_name` is the name the control posts. It's `field.name` on the page's own form, and has
+the form's prefix in front in an inline form, so a class that finds its control by it works in
+both.
 
 Here `field.native` holds the label, the file input, the "Currently" link, the cached file's name
 and the hidden input. A marker is plain CSS as the browser reads it, so Playwright's own syntax,

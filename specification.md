@@ -3379,7 +3379,11 @@ these that applies wins:
 1. `empty`, when the text is what the admin shows for a value it has none of there: on a
    changelist, the display function's own `empty_value` for a method or a callable that sets
    one, else the model admin's empty value display, else the site's; on a form, the model
-   admin's, else the site's, as the admin itself resolves it;
+   admin's, else the site's, as the admin itself resolves it. In an inline it is the inline
+   admin's, found among the model admin's `inlines` by the prefix it posts. A class that
+   `get_inlines()` returns in their place for the same relation is read with the text of the one
+   it replaced, and a class for a relation `inlines` has none for with the site's, since calling
+   `get_inlines()` takes a request the package does not have;
 2. `choice`, when the field has choices, which the admin renders as their labels whatever the
    field's class;
 3. the kind for the field's class, the most specific first: `boolean` for a boolean field, `date`
@@ -3487,7 +3491,10 @@ them.
 
 The package reads and fills controls through *widget classes*. A widget class recognizes its
 control and says how to read it, fill it and, where it has a fixed set, list its options. Every
-method takes the field, whose `native` is its box and `name` its name:
+method takes the field, whose `native` is its box, `name` its name, and `html_name` the name its
+control posts. The two names are the same except in an inline form (section 33, 1.4.0), where the
+admin puts the form's prefix in front, so a widget class finds its control by `html_name` to work
+there too:
 
 ```python
 class SwatchPickerWidget:
@@ -3536,7 +3543,7 @@ selector as the browser reads it, and the browser layer's own selector syntax is
 
 ```python
 # a file input, only in a box that also holds the upload's cache key
-f':scope:has(input[name="{field.name}_cache_key"]) input[type="file"]'
+f':scope:has(input[name="{field.html_name}_cache_key"]) input[type="file"]'
 ```
 
 A project's widget classes come first, in the order it lists them, and the package's own after

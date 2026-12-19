@@ -968,15 +968,22 @@ class FormPage(ModelPage):
         """The inlines the form draws under its own fields, by the prefix their formsets
         post, in the order the admin shows them. A form without inlines has none.
         """
+        page = self._shown()
+        language = page.locator("html").get_attribute("lang") or ""
+        admin = model_admin(self._tools.urls.site, self._model)
         inlines = Inlines()
         # Each inline is a group the admin gives the id "<prefix>-group".
-        for element in self._shown().locator("#content-main form div.inline-group").all():
+        for element in page.locator("#content-main form div.inline-group").all():
             prefix = (element.get_attribute("id") or "")[: -len("-group")]
             inlines[prefix] = Inline(
                 element,
                 prefix,
-                parent_admin=model_admin(self._tools.urls.site, self._model),
+                parent_admin=admin,
+                language=language,
                 check=self._check,
+                normalizers=self._tools.normalizers,
+                widgets=self._tools.widgets,
+                page=self,
             )
         return inlines
 

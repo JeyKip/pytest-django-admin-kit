@@ -365,9 +365,46 @@ class OrderLineInline(admin.TabularInline):
 
 class DeliveryInline(admin.StackedInline):
     model = Delivery
+    # A link and a value that is always empty, both rendered only, next to the fields to fill.
+    # The empty one shows the inline's own text for an empty value.
+    readonly_fields = ("tracking", "signed_by")
+    empty_value_display = "(not yet)"
+
+    @admin.display(description="Tracking")
+    def tracking(self, delivery):
+        if delivery.pk is None:
+            return self.get_empty_value_display()
+        return format_html('<a href="/track/{}/">Track</a>', delivery.pk)
+
+    # The admin shows a method's None as "None", so the method shows the empty value itself.
+    @admin.display(description="Signed by")
+    def signed_by(self, delivery):
+        return self.get_empty_value_display()
 
 
-# An order with its lines in a table and its deliveries one under another, in that order.
+class ArchivedDeliveryInline(admin.StackedInline):
+    """The deliveries of a closed order, which may only be read. The order admin's
+    `get_inlines()` returns it, but its `inlines` does not list it, so the package can't find
+    it. It sets no text for an empty value, so it shows the site's, as the package expects."""
+
+    model = Delivery
+    fields = ("address", "shipped_on", "signed_by")
+    readonly_fields = fields
+    extra = 0
+
+    # The admin shows a method's None as "None", so the method shows the empty value itself.
+    @admin.display(description="Signed by")
+    def signed_by(self, delivery):
+        return self.get_empty_value_display()
+
+
+# An order with its lines in a table and its deliveries one under another, in that order. A
+# closed order shows its deliveries through an inline its `inlines` does not list.
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     inlines = (OrderLineInline, DeliveryInline)
+
+    def get_inlines(self, request, obj):
+        if obj is not None and obj.closed:
+            return OrderLineInline, ArchivedDeliveryInline
+        return super().get_inlines(request, obj)

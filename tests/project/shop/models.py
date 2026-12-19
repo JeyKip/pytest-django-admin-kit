@@ -149,8 +149,13 @@ class Delivery(models.Model):
     the order side, so its inline posts under the name `delivery_set`."""
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE)
-    address = models.CharField(max_length=200)
+    address = models.CharField(max_length=200, help_text="Where the parcel goes.")
     shipped_on = models.DateField(null=True, blank=True)
+    service = models.CharField(
+        max_length=20,
+        choices=(("standard", "Standard"), ("express", "Express")),
+        default="standard",
+    )
 
     class Meta:
         verbose_name_plural = "deliveries"

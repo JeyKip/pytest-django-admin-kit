@@ -109,7 +109,8 @@ class FormField:
     user may only read, by what stands behind it on the page ``model_admin`` draws, and
     ``widgets`` read and fill the field's control. ``fieldset`` is the one the field is
     drawn in, opened before the field is filled when it is collapsed. ``page`` is the form
-    page the field is on, which opens the popups of its related objects.
+    page the field is on, which opens the popups of its related objects. ``html_name`` is the
+    name the field's control posts, when it is not ``name``.
     """
 
     def __init__(
@@ -124,9 +125,11 @@ class FormField:
         widgets: Widgets,
         fieldset: Fieldset | None = None,
         page: FormPage | None = None,
+        html_name: str | None = None,
     ) -> None:
         self._element = element
         self._name = name
+        self._html_name = name if html_name is None else html_name
         self._language = language
         self._check = check
         self._normalizers = normalizers
@@ -139,6 +142,13 @@ class FormField:
     def name(self) -> str:
         """The name the form knows the field by."""
         return self._name
+
+    @property
+    def html_name(self) -> str:
+        """The name the field's control posts with the form. It is the same as ``name``,
+        except in an inline form, where the admin puts the form's prefix in front of it,
+        such as ``"lines-0-quantity"``. A widget class finds the control by it."""
+        return self._html_name
 
     @property
     def native(self) -> Locator:
@@ -391,8 +401,9 @@ class Fieldset:
     under a name of its own or none.
 
     The fieldset is the one at its position on the page, read each time it is used.
-    ``check`` is run before every read. The other arguments are what each of its fields
-    is built with, as ``FormField`` describes them.
+    ``check`` is run before every read. ``prefix`` is the one the admin puts in front of the
+    names its fields' controls post, as in an inline form, or ``None``. The other arguments
+    are what each of its fields is built with, as ``FormField`` describes them.
     """
 
     def __init__(
@@ -405,6 +416,7 @@ class Fieldset:
         model_admin: ModelAdmin,
         widgets: Widgets,
         page: FormPage | None = None,
+        prefix: str | None = None,
     ) -> None:
         self._element = element
         self._language = language
@@ -413,6 +425,7 @@ class Fieldset:
         self._model_admin = model_admin
         self._widgets = widgets
         self._page = page
+        self._prefix = prefix
 
     @property
     def native(self) -> Locator:
@@ -479,6 +492,7 @@ class Fieldset:
                         widgets=self._widgets,
                         fieldset=self,
                         page=self._page,
+                        html_name=None if self._prefix is None else f"{self._prefix}-{name}",
                     )
         return fields
 
