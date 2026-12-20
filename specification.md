@@ -3881,7 +3881,8 @@ Reading:
   each with the object it stands for and its fields by name, read through the field API of
   sections 10 to 13 (done);
 * rendered-only inline fields, read through the rules of section 28.3, links included (done);
-* inline shape: the number of forms, and the initial, minimum and maximum the admin declares;
+* inline shape: the number of forms, and the initial, minimum and maximum the admin declares
+  (done);
 * what an inline offers: adding another form, and deleting each existing one.
 
 Editing:

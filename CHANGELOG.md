@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - List the inlines of a create or edit page by the prefix their formsets post with `page.inlines`, in the order the admin shows them.
 - Read an inline's forms by position with `inline.forms`, without the hidden template, each with the saved instance it stands for in `form.object`, or `None`.
+- Read how many forms an inline has and may have with `inline.total_forms`, `inline.initial_forms`, `inline.min_forms` and `inline.max_forms`.
 - Read and fill the fields of an inline form, tabular or stacked, with `form.fields`, by name without the form's prefix, rendered-only ones through the normalization rules.
 - Get the names of an inline form's fields by what the user may do with them: `form.required_fields`, `form.optional_fields`, `form.readonly_fields` and `form.editable_fields`, as on the page.
 - Read the name a field's control posts with `field.html_name`, which has the form's prefix in front in an inline form. The built-in widget classes find their controls by it.

@@ -11,9 +11,9 @@ from project.shop.models import Bundle, Delivery, Order, OrderLine, Product
 # deliveries, under Django's default name.
 PREFIXES = ["lines", "delivery_set"]
 
-# The empty forms an inline shows under the saved ones: Django's default `extra`, which the
-# order admin's inlines keep.
-EXTRA = 3
+# How many empty forms each inline shows on a create page. The lines show the one they need at
+# least (`min_num`) and one more (`extra`). The deliveries show Django's default `extra`.
+EMPTY_FORMS = [("lines", 2), ("delivery_set", 3)]
 
 
 # Inlines of a product, one for each foreign key that points at the product: the order lines
@@ -123,19 +123,17 @@ def test_an_unknown_prefix_on_a_form_without_inlines_says_there_are_none(admin_u
     assert failure.value.args[0] == "No inline with the prefix 'lines' here. Inlines: none."
 
 
-@pytest.mark.parametrize("prefix", PREFIXES, ids=["tabular", "stacked"])
-def test_a_create_page_shows_only_empty_forms(admin_ui, superuser, prefix):
+@pytest.mark.parametrize(("prefix", "empty"), EMPTY_FORMS, ids=["tabular", "stacked"])
+def test_a_create_page_shows_only_empty_forms(admin_ui, superuser, prefix, empty):
     admin_ui.login(superuser)
 
     page = admin_ui.create(Order)
 
-    forms = page.inlines[prefix].forms
-    assert len(forms) == EXTRA
-    assert [form.object for form in forms] == [None] * EXTRA
+    assert [form.object for form in page.inlines[prefix].forms] == [None] * empty
 
 
-@pytest.mark.parametrize("prefix", PREFIXES, ids=["tabular", "stacked"])
-def test_the_template_new_forms_are_copied_from_is_not_a_form(admin_ui, superuser, prefix):
+@pytest.mark.parametrize(("prefix", "empty"), EMPTY_FORMS, ids=["tabular", "stacked"])
+def test_the_template_new_forms_are_copied_from_is_not_a_form(admin_ui, superuser, prefix, empty):
     """The admin draws it last, hidden, with the id "<prefix>-empty"."""
     admin_ui.login(superuser)
 
@@ -143,24 +141,24 @@ def test_the_template_new_forms_are_copied_from_is_not_a_form(admin_ui, superuse
 
     forms = page.inlines[prefix].forms
     assert [form.native.get_attribute("id") for form in forms] == [
-        f"{prefix}-{index}" for index in range(EXTRA)
+        f"{prefix}-{index}" for index in range(empty)
     ]
 
 
 @pytest.mark.parametrize(
-    ("prefix", "saved"),
-    [("lines", "order_lines"), ("delivery_set", "deliveries")],
+    ("prefix", "saved", "empty"),
+    [("lines", "order_lines", 1), ("delivery_set", "deliveries", 3)],
     ids=["tabular", "stacked"],
 )
 def test_the_forms_for_saved_objects_come_before_the_empty_ones(
-    admin_ui, superuser, order, request, prefix, saved
+    admin_ui, superuser, order, request, prefix, saved, empty
 ):
     objects = request.getfixturevalue(saved)
     admin_ui.login(superuser)
 
     page = admin_ui.edit(order)
 
-    assert [form.object for form in page.inlines[prefix].forms] == [*objects, *[None] * EXTRA]
+    assert [form.object for form in page.inlines[prefix].forms] == [*objects, *[None] * empty]
 
 
 def test_the_object_of_a_form_is_as_it_is_stored_now(admin_ui, superuser, order, order_lines):
@@ -183,12 +181,7 @@ def test_a_second_inline_of_the_same_relation_stands_for_its_objects(
     page = admin_ui.edit(order)
 
     assert list(page.inlines) == ["lines", "lines-2"]
-    assert [form.object for form in page.inlines["lines-2"].forms] == [
-        *order_lines,
-        None,
-        None,
-        None,
-    ]
+    assert [form.object for form in page.inlines["lines-2"].forms] == [*order_lines, None]
 
 
 def test_inlines_of_hidden_relations_stand_for_their_objects(
@@ -217,7 +210,7 @@ def test_an_inline_get_inlines_returns_stands_for_the_objects_of_the_relation_it
 
     page = admin_ui.edit(order)
 
-    assert [form.object for form in page.inlines["lines"].forms] == [*order_lines, None, None, None]
+    assert [form.object for form in page.inlines["lines"].forms] == [*order_lines, None]
 
 
 def test_an_inline_get_inlines_returns_for_a_hidden_relation_of_several_models_has_no_object(
@@ -234,3 +227,66 @@ def test_an_inline_get_inlines_returns_for_a_hidden_relation_of_several_models_h
 
     assert list(page.inlines) == ["-1"]
     assert page.inlines["-1"].forms[0].object is None
+
+
+@pytest.mark.parametrize(("prefix", "total"), EMPTY_FORMS, ids=["tabular", "stacked"])
+def test_the_forms_of_a_create_page_are_counted(admin_ui, superuser, prefix, total):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Order)
+
+    inline = page.inlines[prefix]
+    assert inline.total_forms == total
+    assert inline.initial_forms == 0
+
+
+@pytest.mark.parametrize(
+    ("prefix", "saved", "total"),
+    [("lines", "order_lines", 3), ("delivery_set", "deliveries", 5)],
+    ids=["tabular", "stacked"],
+)
+def test_the_forms_of_an_edit_page_are_counted_with_the_saved_ones_apart(
+    admin_ui, superuser, order, request, prefix, saved, total
+):
+    objects = request.getfixturevalue(saved)
+    admin_ui.login(superuser)
+
+    page = admin_ui.edit(order)
+
+    inline = page.inlines[prefix]
+    assert inline.total_forms == total
+    assert inline.initial_forms == len(objects)
+
+
+def test_an_inline_has_the_minimum_and_maximum_its_admin_sets(admin_ui, superuser):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Order)
+
+    lines = page.inlines["lines"]
+    assert lines.min_forms == 1
+    assert lines.max_forms == 3
+
+
+def test_an_inline_whose_admin_sets_no_minimum_or_maximum_has_the_django_defaults(
+    admin_ui, superuser
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Order)
+
+    deliveries = page.inlines["delivery_set"]
+    assert deliveries.min_forms == 0
+    assert deliveries.max_forms == 1000
+
+
+def test_the_maximum_is_zero_for_a_user_who_may_not_add(admin_ui, order_viewer, order, order_lines):
+    """The admin shows the saved lines all the same, and no empty form."""
+    admin_ui.login(order_viewer)
+
+    page = admin_ui.edit(order)
+
+    lines = page.inlines["lines"]
+    assert lines.max_forms == 0
+    assert lines.total_forms == len(order_lines)
+    assert lines.initial_forms == len(order_lines)

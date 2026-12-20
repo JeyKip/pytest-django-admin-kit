@@ -511,7 +511,19 @@ ones, without the hidden template the admin copies new forms from. A form's `obj
 instance it stands for, asked from the database each time, or `None` for an empty form.
 
 ```python
-assert [form.object for form in lines.forms] == [first_line, second_line, None, None, None]
+assert [form.object for form in lines.forms] == [first_line, second_line, None]
+```
+
+An inline counts its forms: all of them in `total_forms`, and the ones for saved objects in
+`initial_forms`. `min_forms` and `max_forms` are the limits the page was given, the inline admin's
+`min_num` and `max_num`. Without them they read as Django's defaults, `0` and `1000`. For a user
+who may not add, `max_forms` is `0`.
+
+```python
+assert lines.total_forms == 3
+assert lines.initial_forms == 2
+assert lines.min_forms == 1
+assert lines.max_forms == 3
 ```
 
 A form's `fields` are read and filled like the page's own, by name without the form's prefix.

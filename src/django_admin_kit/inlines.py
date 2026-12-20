@@ -121,6 +121,36 @@ class Inline:
             for position, prefix in found
         ]
 
+    @property
+    def total_forms(self) -> int:
+        """How many forms the inline has now, saved and empty, as many as ``forms`` lists."""
+        return self._form_count("TOTAL_FORMS")
+
+    @property
+    def initial_forms(self) -> int:
+        """How many of the forms stand for saved objects."""
+        return self._form_count("INITIAL_FORMS")
+
+    @property
+    def min_forms(self) -> int:
+        """The fewest forms the admin asks for, its ``min_num``, or ``0`` when it sets none."""
+        return self._form_count("MIN_NUM_FORMS")
+
+    @property
+    def max_forms(self) -> int:
+        """The most forms the admin allows, its ``max_num``.
+
+        It is ``1000``, Django's own default, when the admin sets none, and ``0`` for a user who
+        may not add objects to the inline. Saved objects are all shown, even above the maximum.
+        """
+        return self._form_count("MAX_NUM_FORMS")
+
+    def _form_count(self, name: str) -> int:
+        # The admin posts these numbers in hidden inputs next to the forms, and its script
+        # keeps the total up to date when the user adds or removes a form.
+        self._check()
+        return int(self._element.locator(f'input[name="{self._prefix}-{name}"]').input_value())
+
     def __repr__(self) -> str:
         return f"Inline({self._prefix!r})"
 

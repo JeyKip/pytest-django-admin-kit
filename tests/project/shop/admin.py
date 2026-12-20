@@ -361,6 +361,10 @@ class BundleAdmin(admin.ModelAdmin):
 
 class OrderLineInline(admin.TabularInline):
     model = OrderLine
+    # An order has one to three lines. The page shows one empty form more than it needs.
+    min_num = 1
+    max_num = 3
+    extra = 1
     # A link, rendered only, next to the fields to fill. A line not saved yet has none, so it
     # shows the site's text for an empty value.
     readonly_fields = ("stock",)
