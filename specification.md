@@ -3883,14 +3883,14 @@ Reading:
 * rendered-only inline fields, read through the rules of section 28.3, links included (done);
 * inline shape: the number of forms, and the initial, minimum and maximum the admin declares
   (done);
-* what an inline offers: adding another form, and deleting each existing one.
+* what an inline offers: adding another form, and deleting each existing one (done).
 
 Editing:
 
 * filling and populating an inline form, through the widget classes of section 28.5;
 * adding a form through the admin's "Add another" link, up to the maximum the admin declares
   (done);
-* marking an existing form for deletion;
+* marking an existing form for deletion (done);
 * inline validation errors at field, form and formset level, the last being errors of the
   whole inline such as a rule across its forms;
 * submitting the parent form saves the inlines with it, and a rejected submission renders the

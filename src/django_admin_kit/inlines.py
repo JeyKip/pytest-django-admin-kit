@@ -255,6 +255,39 @@ class InlineForm(_FieldCategoriesMixin):
         self._check()
         return self._tabular_fields() if self._tabular else self._stacked_fields()
 
+    @property
+    def can_delete(self) -> bool:
+        """Whether the form has a delete box.
+
+        The admin draws one only in a form for a saved object, when the user may delete it and
+        the inline admin's ``can_delete`` allows it.
+        """
+        self._check()
+        return self._delete_box.count() > 0
+
+    @property
+    def marked_for_deletion(self) -> bool:
+        """Whether the form's delete box is checked, so that saving the page deletes the form's
+        object. ``False`` for a form without a box."""
+        return self.can_delete and self._delete_box.is_checked()
+
+    def mark_for_deletion(self) -> None:
+        """Check the form's delete box. The object is deleted once the page is saved.
+
+        A box checked already stays checked. A form without a box raises ``LookupError``.
+        """
+        if not self.can_delete:
+            raise LookupError(
+                f"The inline form {self._prefix!r} has no delete box. Only a form for a saved "
+                "object has one, when the user may delete it and the inline admin's can_delete "
+                "allows it."
+            )
+        self._delete_box.check()
+
+    @property
+    def _delete_box(self) -> Locator:
+        return self._element.locator(f'input[name="{self._prefix}-DELETE"]')
+
     def _stacked_fields(self) -> Fields:
         # A stacked form draws its fields in fieldsets, the way the page's own form does.
         fields = Fields()

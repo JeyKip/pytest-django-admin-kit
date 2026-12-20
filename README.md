@@ -540,6 +540,20 @@ assert lines.total_forms == 3
 assert not lines.can_add
 ```
 
+`mark_for_deletion()` checks a form's delete box, and saving the page then deletes the object.
+`can_delete` says whether the form has the box. Only a form for a saved object does, when the user
+may delete it and the inline admin allows it. Without a box `mark_for_deletion()` raises
+`LookupError`.
+
+```python
+page = admin_ui.edit(order)
+line = page.inlines["lines"].forms[0]
+
+assert line.can_delete
+line.mark_for_deletion()
+assert line.marked_for_deletion
+```
+
 A form's `fields` are read and filled like the page's own, by name without the form's prefix.
 Each field's `html_name` is the name its control posts, with the prefix.
 

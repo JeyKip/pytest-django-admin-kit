@@ -404,3 +404,98 @@ def test_a_user_who_may_not_add_is_offered_no_new_form(
         "The user may not add to it, or its admin sets max_num to 0."
     )
     assert [form.object for form in lines.forms] == order_lines
+
+
+@pytest.mark.parametrize(
+    ("prefix", "saved", "empty"),
+    [("lines", "order_lines", 1), ("delivery_set", "deliveries", 3)],
+    ids=["tabular", "stacked"],
+)
+def test_only_the_forms_for_saved_objects_can_be_deleted(
+    admin_ui, superuser, order, request, prefix, saved, empty
+):
+    objects = request.getfixturevalue(saved)
+    admin_ui.login(superuser)
+
+    page = admin_ui.edit(order)
+
+    assert [form.can_delete for form in page.inlines[prefix].forms] == [
+        *[True] * len(objects),
+        *[False] * empty,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("prefix", "saved"),
+    [("lines", "order_lines"), ("delivery_set", "deliveries")],
+    ids=["tabular", "stacked"],
+)
+def test_marking_a_form_for_deletion_leaves_the_others_unmarked(
+    admin_ui, superuser, order, request, prefix, saved
+):
+    request.getfixturevalue(saved)
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    first, second = page.inlines[prefix].forms[:2]
+    assert not first.marked_for_deletion
+    assert not second.marked_for_deletion
+
+    second.mark_for_deletion()
+
+    assert second.marked_for_deletion
+    assert not first.marked_for_deletion
+
+
+def test_a_form_marked_for_deletion_twice_stays_marked(admin_ui, superuser, order, order_lines):
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    form = page.inlines["lines"].forms[0]
+
+    form.mark_for_deletion()
+    form.mark_for_deletion()
+
+    assert form.marked_for_deletion
+
+
+def test_an_empty_form_cannot_be_marked_for_deletion(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["lines"].forms[0]
+
+    with pytest.raises(LookupError) as failure:
+        form.mark_for_deletion()
+    assert failure.value.args[0] == (
+        "The inline form 'lines-0' has no delete box. Only a form for a saved object has one, "
+        "when the user may delete it and the inline admin's can_delete allows it."
+    )
+    assert not form.marked_for_deletion
+
+
+@pytest.mark.parametrize("username", ["line_editor", "order_viewer"])
+def test_a_user_who_may_not_delete_is_offered_no_delete_box(
+    admin_ui, order, order_lines, request, username
+):
+    admin_ui.login(request.getfixturevalue(username))
+
+    page = admin_ui.edit(order)
+
+    form = page.inlines["lines"].forms[0]
+    assert not form.can_delete
+    assert not form.marked_for_deletion
+    with pytest.raises(LookupError) as failure:
+        form.mark_for_deletion()
+    assert failure.value.args[0] == (
+        "The inline form 'lines-0' has no delete box. Only a form for a saved object has one, "
+        "when the user may delete it and the inline admin's can_delete allows it."
+    )
+
+
+def test_an_inline_whose_admin_allows_no_deleting_offers_no_delete_box(
+    admin_ui, superuser, order, order_lines, monkeypatch
+):
+    monkeypatch.setattr(OrderLineInline, "can_delete", False)
+    admin_ui.login(superuser)
+
+    page = admin_ui.edit(order)
+
+    assert not page.inlines["lines"].forms[0].can_delete
