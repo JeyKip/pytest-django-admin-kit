@@ -66,6 +66,14 @@ def order_viewer(db):
 
 
 @pytest.fixture
+def line_editor(db):
+    """May change orders and the lines they have, but not add lines."""
+    user = User.objects.create_user(username="lena", is_staff=True)
+    grant(user, "change_order", "change_orderline")
+    return user
+
+
+@pytest.fixture
 def product_adder(db):
     """May add products and nothing else, which lists the model on the index without a
     link and is not enough to open its changelist."""

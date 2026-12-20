@@ -526,6 +526,20 @@ assert lines.min_forms == 1
 assert lines.max_forms == 3
 ```
 
+`add()` clicks the inline's "Add another" link and returns the empty form it adds. `can_add` says
+whether the link is there. It isn't once the inline has its maximum number of forms, nor for a
+user who may not add, and `add()` then raises `LookupError`.
+
+```python
+page = admin_ui.create(Order)
+lines = page.inlines["lines"]
+
+line = lines.add()
+line.fields["quantity"].fill(3)
+assert lines.total_forms == 3
+assert not lines.can_add
+```
+
 A form's `fields` are read and filled like the page's own, by name without the form's prefix.
 Each field's `html_name` is the name its control posts, with the prefix.
 

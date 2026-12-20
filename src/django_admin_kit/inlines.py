@@ -145,6 +145,38 @@ class Inline:
         """
         return self._form_count("MAX_NUM_FORMS")
 
+    @property
+    def can_add(self) -> bool:
+        """Whether the inline shows its "Add another" link.
+
+        It shows none once it has ``max_forms`` forms, nor to a user who may not add objects to
+        it.
+        """
+        self._check()
+        return self._add_link.is_visible()
+
+    def add(self) -> InlineForm:
+        """Click "Add another", and return the empty form it adds, the last of ``forms``.
+
+        An inline that shows no such link raises ``LookupError``, and nothing is clicked.
+        """
+        if not self.can_add:
+            maximum = self.max_forms
+            if maximum == 0:
+                reason = "The user may not add to it, or its admin sets max_num to 0."
+            else:
+                reason = f"It has {self.total_forms} forms, and its maximum is {maximum}."
+            raise LookupError(f"The inline {self._prefix!r} offers no way to add a form. {reason}")
+        self._add_link.click()
+        return self.forms[-1]
+
+    @property
+    def _add_link(self) -> Locator:
+        # The admin's script draws the link after the forms. An inline nested in a form by a
+        # third-party app has a link of its own, which comes before this one. At the maximum
+        # the script hides the link rather than removing it.
+        return self._element.locator(".add-row a").last
+
     def _form_count(self, name: str) -> int:
         # The admin posts these numbers in hidden inputs next to the forms, and its script
         # keeps the total up to date when the user adds or removes a form.

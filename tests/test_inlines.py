@@ -1,6 +1,8 @@
 """The inlines of a create or edit page: the formsets the admin draws under the form's own
 fields, addressed by the prefix they post, in the order the admin shows them."""
 
+import datetime
+
 import pytest
 from django.contrib import admin
 
@@ -35,6 +37,14 @@ class LeadBundleInline(admin.TabularInline):
 class ReplacementBundleInline(admin.TabularInline):
     model = Bundle
     fk_name = "replacement"
+
+
+class AutocompleteLineInline(admin.TabularInline):
+    """Picks the product in an autocomplete box, which the admin's script has to set up in each
+    form it adds."""
+
+    model = OrderLine
+    autocomplete_fields = ("product",)
 
 
 @pytest.fixture
@@ -290,3 +300,107 @@ def test_the_maximum_is_zero_for_a_user_who_may_not_add(admin_ui, order_viewer, 
     assert lines.max_forms == 0
     assert lines.total_forms == len(order_lines)
     assert lines.initial_forms == len(order_lines)
+
+
+@pytest.mark.parametrize(("prefix", "total"), EMPTY_FORMS, ids=["tabular", "stacked"])
+def test_an_added_form_is_the_last_one_and_empty(admin_ui, superuser, prefix, total):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    inline = page.inlines[prefix]
+
+    form = inline.add()
+
+    assert form.native.get_attribute("id") == f"{prefix}-{total}"
+    assert form.object is None
+    assert inline.total_forms == total + 1
+    assert len(inline.forms) == total + 1
+    assert inline.initial_forms == 0
+
+
+def test_an_added_tabular_form_is_filled_like_any_other(admin_ui, superuser, product):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+
+    form = page.inlines["lines"].add()
+    form.fields["product"].fill(product)
+    form.fields["quantity"].fill(5)
+    form.fields["note"].fill("Fragile")
+
+    assert form.fields["product"].value == (str(product.pk), "Widget")
+    assert form.fields["quantity"].value == "5"
+    assert form.fields["note"].value == "Fragile"
+
+
+def test_an_added_stacked_form_is_filled_like_any_other(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+
+    form = page.inlines["delivery_set"].add()
+    form.fields["address"].fill("3 High Street")
+    form.fields["shipped_on"].fill(datetime.date(2026, 2, 1))
+    form.fields["service"].fill("express")
+
+    assert form.fields["address"].value == "3 High Street"
+    assert form.fields["shipped_on"].value == "2026-02-01"
+    assert form.fields["service"].value == ("express", "Express")
+
+
+def test_an_autocomplete_box_works_in_an_added_form(admin_ui, superuser, product, monkeypatch):
+    monkeypatch.setattr(OrderAdmin, "inlines", (AutocompleteLineInline,))
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+
+    field = page.inlines["lines"].add().fields["product"]
+    field.fill(product)
+
+    assert field.value == (str(product.pk), "Widget")
+
+
+def test_a_form_read_before_another_is_added_stays_the_same_form(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    inline = page.inlines["delivery_set"]
+    first = inline.forms[0]
+    first.fields["address"].fill("1 Main Street")
+
+    added = inline.add()
+    added.fields["address"].fill("2 Side Street")
+
+    assert first.fields["address"].value == "1 Main Street"
+
+
+def test_forms_are_added_up_to_the_maximum(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    lines = page.inlines["lines"]
+    assert lines.can_add
+
+    lines.add()
+
+    assert lines.total_forms == lines.max_forms
+    assert not lines.can_add
+    with pytest.raises(LookupError) as failure:
+        lines.add()
+    assert failure.value.args[0] == (
+        "The inline 'lines' offers no way to add a form. It has 3 forms, and its maximum is 3."
+    )
+    assert lines.total_forms == 3
+
+
+@pytest.mark.parametrize("username", ["line_editor", "order_viewer"])
+def test_a_user_who_may_not_add_is_offered_no_new_form(
+    admin_ui, order, order_lines, request, username
+):
+    admin_ui.login(request.getfixturevalue(username))
+
+    page = admin_ui.edit(order)
+
+    lines = page.inlines["lines"]
+    assert not lines.can_add
+    with pytest.raises(LookupError) as failure:
+        lines.add()
+    assert failure.value.args[0] == (
+        "The inline 'lines' offers no way to add a form. "
+        "The user may not add to it, or its admin sets max_num to 0."
+    )
+    assert [form.object for form in lines.forms] == order_lines

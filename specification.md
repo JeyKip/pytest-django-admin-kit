@@ -3888,7 +3888,8 @@ Reading:
 Editing:
 
 * filling and populating an inline form, through the widget classes of section 28.5;
-* adding a form through the admin's "Add another" link, up to the maximum the admin declares;
+* adding a form through the admin's "Add another" link, up to the maximum the admin declares
+  (done);
 * marking an existing form for deletion;
 * inline validation errors at field, form and formset level, the last being errors of the
   whole inline such as a rule across its forms;
