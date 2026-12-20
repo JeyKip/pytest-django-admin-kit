@@ -16,7 +16,7 @@ from django.db.models import Model
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from playwright.sync_api import Locator
 
-from .fields import Fields, Fieldset
+from .fields import Fields, Fieldset, _field_names, _TabularField
 
 if TYPE_CHECKING:
     from .normalize import Normalizers
@@ -104,11 +104,13 @@ class Inline:
         found = candidates.evaluate_all(_FORMS, self._prefix)
         model = _inline_model(self._parent_admin, self._prefix)
         admin = _inline_admin(self._parent_admin, self._prefix, model)
+        tabular = self._element.get_attribute("data-inline-type") == "tabular"
         return [
             InlineForm(
                 candidates.nth(position),
                 prefix,
                 model=model,
+                tabular=tabular,
                 language=self._language,
                 check=self._check,
                 normalizers=self._normalizers,
@@ -128,8 +130,9 @@ class InlineForm:
 
     ``element`` is the row or the box the admin draws the form in, and ``prefix`` the one its
     controls post under, such as ``"lines-0"``. ``model`` is the model the inline edits, or
-    ``None`` when it is not known. ``check`` is run before every read. The other arguments are
-    what the form's fields are built with, as ``FormField`` describes them.
+    ``None`` when it is not known. ``tabular`` says whether the form is a row of a table, rather
+    than a box of its own. ``check`` is run before every read. The other arguments are what the
+    form's fields are built with, as ``FormField`` describes them.
     """
 
     def __init__(
@@ -138,6 +141,7 @@ class InlineForm:
         prefix: str,
         *,
         model: type[Model] | None,
+        tabular: bool,
         language: str,
         check: Callable[[], None],
         normalizers: Normalizers,
@@ -148,6 +152,7 @@ class InlineForm:
         self._element = element
         self._prefix = prefix
         self._model = model
+        self._tabular = tabular
         self._language = language
         self._check = check
         self._normalizers = normalizers
@@ -186,8 +191,11 @@ class InlineForm:
         ``"lines-0-quantity"``. A field the admin renders hidden is not here, as on the page.
         """
         self._check()
-        fields = Fields()
+        return self._tabular_fields() if self._tabular else self._stacked_fields()
+
+    def _stacked_fields(self) -> Fields:
         # A stacked form draws its fields in fieldsets, the way the page's own form does.
+        fields = Fields()
         for element in self._element.locator(":scope > fieldset.module").all():
             fieldset = Fieldset(
                 element,
@@ -200,6 +208,30 @@ class InlineForm:
                 prefix=self._prefix,
             )
             fields.update(fieldset.fields)
+        return fields
+
+    def _tabular_fields(self) -> Fields:
+        # A tabular form draws each field in a cell of its row. The cell's heading is the one
+        # at the same position. It is not found by name, since the admin doesn't give the
+        # heading of a function in `readonly_fields` the name it gives the cell.
+        headers = self._element.locator("xpath=ancestor::table[1]/thead/tr/th")
+        fields = Fields()
+        for position, cell in enumerate(self._element.locator(":scope > td").all()):
+            if "hidden" in (cell.get_attribute("class") or "").split():
+                continue
+            for name in _field_names(cell):
+                fields[name] = _TabularField(
+                    cell,
+                    name,
+                    header=headers.nth(position),
+                    language=self._language,
+                    check=self._check,
+                    normalizers=self._normalizers,
+                    model_admin=self._model_admin,
+                    widgets=self._widgets,
+                    page=self._page,
+                    html_name=f"{self._prefix}-{name}",
+                )
         return fields
 
 

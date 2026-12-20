@@ -371,15 +371,63 @@ class FormField:
     @property
     def _rendered(self) -> RenderedValue:
         return RenderedValue(
-            self._element.locator("div.readonly"),
+            self._rendered_element,
             self._name,
             check=self._check,
             normalizers=self._normalizers,
             model_admin=self._model_admin,
         )
 
+    @property
+    def _rendered_element(self) -> Locator:
+        return self._element.locator("div.readonly")
+
     def __repr__(self) -> str:
         return f"FormField({self._name!r})"
+
+
+class _TabularField(FormField):
+    """A field of a form in a tabular inline, whose box is a cell of the inline's table.
+
+    The admin draws the field's label and help once for the whole column, in ``header``, the
+    heading over the cell. The other arguments are the ones ``FormField`` takes.
+    """
+
+    def __init__(self, element: Locator, name: str, *, header: Locator, **arguments: Any) -> None:
+        super().__init__(element, name, **arguments)
+        self._header = header
+
+    @property
+    def help_text(self) -> str:
+        """The help the admin shows when the user points at the icon next to the column's
+        label, or ``""`` when there is none."""
+        self._check()
+        icon = self._header.locator("img.help-tooltip")
+        if icon.count() == 0:
+            return ""
+        title = icon.get_attribute("title") or ""
+        return " ".join(title.split())
+
+    @property
+    def editable(self) -> bool:
+        """Whether the field has a control to fill, rather than a value to read."""
+        self._check()
+        # The admin draws a value to read in a plain <p>, but a control can be in a <p> too,
+        # such as the input of a stored file. So the cell is searched for a control that posts
+        # under the field's name. Some controls add to that name, such as "_0" for the date of
+        # a date and time.
+        return self._element.locator(f'[name^="{self._html_name}"]').count() > 0
+
+    @property
+    def _label(self) -> Locator:
+        # The heading holds the label's text, and the admin marks a required field on it.
+        return self._header
+
+    @property
+    def _rendered_element(self) -> Locator:
+        # A cell with a value to read holds nothing else. The browser moves some markup, such
+        # as a list, out of the <p> the admin puts it in, so the whole cell is read.
+        return self._element
 
 
 class Fields(Dict[str, FormField]):

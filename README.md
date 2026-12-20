@@ -528,6 +528,17 @@ fields["shipped_on"].fill(date(2026, 2, 1))
 assert fields["tracking"].links == [("Track", f"/track/{delivery.pk}/")]
 ```
 
+In a tabular inline, a field's `label`, `required` and `help_text` come from the heading of its
+column, where the admin shows them once for all the rows.
+
+```python
+quantity = page.inlines["lines"].forms[0].fields["quantity"]
+
+assert quantity.label == "Quantity"
+assert quantity.help_text == "How many of the product."
+quantity.fill(3)
+```
+
 A rendered-only field shows the inline admin's own text for an empty value. The package finds the
 inline admin among the model admin's `inlines` by the prefix it posts, since it has no request to
 call `get_inlines()` with. So when `get_inlines()` returns another class for the same relation, its

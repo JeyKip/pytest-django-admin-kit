@@ -361,6 +361,15 @@ class BundleAdmin(admin.ModelAdmin):
 
 class OrderLineInline(admin.TabularInline):
     model = OrderLine
+    # A link, rendered only, next to the fields to fill. A line not saved yet has none, so it
+    # shows the site's text for an empty value.
+    readonly_fields = ("stock",)
+
+    @admin.display(description="Stock")
+    def stock(self, line):
+        if line.pk is None:
+            return self.get_empty_value_display()
+        return format_html('<a href="/stock/{}/">In stock</a>', line.product_id)
 
 
 class DeliveryInline(admin.StackedInline):
