@@ -539,6 +539,17 @@ assert quantity.help_text == "How many of the product."
 quantity.fill(3)
 ```
 
+An inline form names its fields in the same four sets as the page.
+
+```python
+line = page.inlines["lines"].forms[0]
+
+assert line.required_fields == {"product", "quantity"}
+assert line.optional_fields == {"note"}
+assert line.readonly_fields == {"stock"}
+assert line.editable_fields == {"product", "quantity", "note"}
+```
+
 A rendered-only field shows the inline admin's own text for an empty value. The package finds the
 inline admin among the model admin's `inlines` by the prefix it posts, since it has no request to
 call `get_inlines()` with. So when `get_inlines()` returns another class for the same relation, its

@@ -444,6 +444,45 @@ class Fields(Dict[str, FormField]):
         )
 
 
+class _FieldCategoriesMixin:
+    """Adds the names of a form's fields by category: required, optional, read-only and
+    editable. The page's own form and the forms of its inlines share it."""
+
+    @property
+    def fields(self) -> Fields:
+        raise NotImplementedError
+
+    @property
+    def required_fields(self) -> set[str]:
+        """The names of the fields the form requires."""
+        return {name for name, field in self.fields.items() if field.required}
+
+    @property
+    def optional_fields(self) -> set[str]:
+        """The names of the fields the user may fill or leave alone.
+
+        A field the user may only read is in neither set: there is nothing to fill.
+        """
+        return {
+            name for name, field in self.fields.items() if field.editable and not field.required
+        }
+
+    @property
+    def readonly_fields(self) -> set[str]:
+        """The names of the fields the user may only read.
+
+        They follow what the admin renders rather than the admin's own ``readonly_fields``,
+        so for a user who may only view, every field is here.
+        """
+        return {name for name, field in self.fields.items() if not field.editable}
+
+    @property
+    def editable_fields(self) -> set[str]:
+        """The names of the fields with a control to fill: the required and the optional
+        ones together."""
+        return {name for name, field in self.fields.items() if field.editable}
+
+
 class Fieldset:
     """One fieldset of an admin form: the box the admin draws a few of its fields in,
     under a name of its own or none.

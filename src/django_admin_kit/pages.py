@@ -30,7 +30,7 @@ from ._html import class_suffix, stripped_text
 from .actions import ChangelistActions
 from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
 from .errors import ValidationErrors
-from .fields import Fields, Fieldset, FormField
+from .fields import Fields, Fieldset, FormField, _FieldCategoriesMixin
 from .filters import ChangelistFilters
 from .inlines import Inline, Inlines
 from .messages import Messages
@@ -920,7 +920,7 @@ class ChangelistPage(ModelPage):
         return self._works
 
 
-class FormPage(ModelPage):
+class FormPage(_FieldCategoriesMixin, ModelPage):
     """An admin page with the model's form on it: which fields the form shows."""
 
     _kind = "change-form"
@@ -986,36 +986,6 @@ class FormPage(ModelPage):
                 page=self,
             )
         return inlines
-
-    @property
-    def required_fields(self) -> set[str]:
-        """The names of the fields the form requires."""
-        return {name for name, field in self.fields.items() if field.required}
-
-    @property
-    def optional_fields(self) -> set[str]:
-        """The names of the fields the user may fill or leave alone.
-
-        A field the user may only read is in neither set: there is nothing to fill.
-        """
-        return {
-            name for name, field in self.fields.items() if field.editable and not field.required
-        }
-
-    @property
-    def readonly_fields(self) -> set[str]:
-        """The names of the fields the user may only read.
-
-        They follow what the admin renders rather than ``ModelAdmin.readonly_fields``, so
-        for a user who may only view, every field is here.
-        """
-        return {name for name, field in self.fields.items() if not field.editable}
-
-    @property
-    def editable_fields(self) -> set[str]:
-        """The names of the fields with a control to fill: the required and the optional
-        ones together."""
-        return {name for name, field in self.fields.items() if field.editable}
 
     @property
     def errors(self) -> ValidationErrors:

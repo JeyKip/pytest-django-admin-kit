@@ -489,3 +489,83 @@ def test_a_tabular_field_is_editable_only_when_the_cell_has_its_own_control(
     field = page.inlines[LINES].forms[0].fields[name]
     assert field.editable is editable
     assert field.value == value
+
+
+@pytest.mark.parametrize(
+    ("prefix", "required"),
+    [(LINES, {"product", "quantity"}), (DELIVERIES, {"address", "service"})],
+    ids=["tabular", "stacked"],
+)
+def test_the_required_fields_of_an_inline_form_are_named_as_a_set(
+    admin_ui, superuser, prefix, required
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Order)
+
+    assert page.inlines[prefix].forms[0].required_fields == required
+
+
+@pytest.mark.parametrize(
+    ("prefix", "optional"),
+    [(LINES, {"note"}), (DELIVERIES, {"shipped_on"})],
+    ids=["tabular", "stacked"],
+)
+def test_the_optional_fields_of_an_inline_form_leave_out_what_cannot_be_filled(
+    admin_ui, superuser, prefix, optional
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Order)
+
+    assert page.inlines[prefix].forms[0].optional_fields == optional
+
+
+@pytest.mark.parametrize(
+    ("prefix", "readonly"),
+    [(LINES, {"stock"}), (DELIVERIES, {"tracking", "signed_by"})],
+    ids=["tabular", "stacked"],
+)
+def test_the_readonly_fields_of_an_inline_form_are_the_rendered_only_ones(
+    admin_ui, superuser, prefix, readonly
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Order)
+
+    assert page.inlines[prefix].forms[0].readonly_fields == readonly
+
+
+@pytest.mark.parametrize(
+    ("prefix", "editable"),
+    [
+        (LINES, {"product", "quantity", "note"}),
+        (DELIVERIES, {"address", "shipped_on", "service"}),
+    ],
+    ids=["tabular", "stacked"],
+)
+def test_the_editable_fields_of_an_inline_form_are_those_with_a_control(
+    admin_ui, superuser, prefix, editable
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Order)
+
+    assert page.inlines[prefix].forms[0].editable_fields == editable
+
+
+@pytest.mark.parametrize(
+    ("prefix", "fields"), [(LINES, LINE_FIELDS), (DELIVERIES, FIELDS)], ids=["tabular", "stacked"]
+)
+def test_every_field_of_an_inline_form_is_readonly_for_a_user_who_may_only_view(
+    admin_ui, order_viewer, order, order_line, delivery, prefix, fields
+):
+    admin_ui.login(order_viewer)
+
+    page = admin_ui.edit(order)
+
+    form = page.inlines[prefix].forms[0]
+    assert form.readonly_fields == set(fields)
+    assert form.required_fields == set()
+    assert form.optional_fields == set()
+    assert form.editable_fields == set()

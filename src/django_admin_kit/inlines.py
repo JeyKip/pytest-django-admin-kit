@@ -16,7 +16,7 @@ from django.db.models import Model
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from playwright.sync_api import Locator
 
-from .fields import Fields, Fieldset, _field_names, _TabularField
+from .fields import Fields, Fieldset, _field_names, _FieldCategoriesMixin, _TabularField
 
 if TYPE_CHECKING:
     from .normalize import Normalizers
@@ -125,7 +125,7 @@ class Inline:
         return f"Inline({self._prefix!r})"
 
 
-class InlineForm:
+class InlineForm(_FieldCategoriesMixin):
     """One form of an inline, the one at its position.
 
     ``element`` is the row or the box the admin draws the form in, and ``prefix`` the one its
