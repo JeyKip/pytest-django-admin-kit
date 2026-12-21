@@ -590,6 +590,18 @@ assert line.readonly_fields == {"stock"}
 assert line.editable_fields == {"product", "quantity", "note"}
 ```
 
+`populate` fills an inline form the way it fills the page: from a dictionary, from any object
+such as an unsaved instance of the inline's model, from keywords, or from a source and keywords
+together. A mode narrows it to the required or the optional fields.
+
+```python
+line = page.inlines["lines"].forms[0]
+
+line.populate(OrderLine(product=widget, quantity=3))
+line.populate({"product": widget, "quantity": 3}, note="Fragile")
+line.populate({"product": widget, "quantity": 3, "note": "Fragile"}, PagePopulationMode.REQUIRED)
+```
+
 A rendered-only field shows the inline admin's own text for an empty value. The package finds the
 inline admin among the model admin's `inlines` by the prefix it posts, since it has no request to
 call `get_inlines()` with. So when `get_inlines()` returns another class for the same relation, its

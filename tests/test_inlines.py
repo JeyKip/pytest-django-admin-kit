@@ -3,9 +3,11 @@ fields, addressed by the prefix they post, in the order the admin shows them."""
 
 import datetime
 
+import django
 import pytest
 from django.contrib import admin
 
+from django_admin_kit.pages import PagePopulationMode
 from project.shop.admin import OrderAdmin, OrderLineInline, ProductAdmin
 from project.shop.models import Bundle, Delivery, Order, OrderLine, Product
 
@@ -16,6 +18,21 @@ PREFIXES = ["lines", "delivery_set"]
 # How many empty forms each inline shows on a create page. The lines show the one they need at
 # least (`min_num`) and one more (`extra`). The deliveries show Django's default `extra`.
 EMPTY_FORMS = [("lines", 2), ("delivery_set", 3)]
+
+# The blank option Django puts first in a select.
+BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
+
+# What an empty order line form shows before anything is filled in.
+EMPTY_ORDER_LINE = {"product": BLANK, "quantity": "1", "note": "", "stock": "-"}
+
+# What an empty delivery form shows before anything is filled in.
+EMPTY_DELIVERY = {
+    "address": "",
+    "shipped_on": "",
+    "service": ("standard", "Standard"),
+    "tracking": "(not yet)",
+    "signed_by": "(not yet)",
+}
 
 
 # Inlines of a product, one for each foreign key that points at the product: the order lines
@@ -77,6 +94,35 @@ def deliveries(order):
         Delivery.objects.create(order=order, address="1 Main Street"),
         Delivery.objects.create(order=order, address="2 Side Street"),
     ]
+
+
+@pytest.fixture
+def order_line_data(product):
+    """Values for all three editable fields of an order line form: product, quantity and note.
+
+    The populate tests use it as their source. Because it has a value for every field, a
+    field that stays empty after populate was skipped by the mode, not left out of the data.
+    """
+    return {"product": product, "quantity": 4, "note": "Gift"}
+
+
+@pytest.fixture
+def delivery_data():
+    """Values for all three editable fields of a delivery form: address, shipped_on and service.
+
+    The populate tests use it as their source. Because it has a value for every field, a
+    field that keeps its first value after populate was skipped by the mode, not left out of
+    the data.
+    """
+    return {
+        "address": "3 High Street",
+        "shipped_on": datetime.date(2026, 2, 1),
+        "service": "express",
+    }
+
+
+def field_values(form):
+    return {name: field.value for name, field in form.fields.items()}
 
 
 def test_a_create_page_lists_its_inlines_by_prefix_in_the_admin_order(admin_ui, superuser):
@@ -499,3 +545,267 @@ def test_an_inline_whose_admin_allows_no_deleting_offers_no_delete_box(
     page = admin_ui.edit(order)
 
     assert not page.inlines["lines"].forms[0].can_delete
+
+
+def test_populate_fills_a_tabular_form_from_a_dictionary(
+    admin_ui, superuser, product, order_line_data
+):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["lines"].forms[0]
+
+    form.populate(order_line_data)
+
+    assert field_values(form) == {
+        "product": (str(product.pk), "Widget"),
+        "quantity": "4",
+        "note": "Gift",
+        "stock": "-",
+    }
+
+
+def test_populate_fills_a_stacked_form_from_a_dictionary(admin_ui, superuser, delivery_data):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["delivery_set"].forms[0]
+
+    form.populate(delivery_data)
+
+    assert field_values(form) == {
+        "address": "3 High Street",
+        "shipped_on": "2026-02-01",
+        "service": ("express", "Express"),
+        "tracking": "(not yet)",
+        "signed_by": "(not yet)",
+    }
+
+
+def test_populate_fills_a_stacked_form_from_an_unsaved_instance(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["delivery_set"].forms[0]
+
+    form.populate(
+        Delivery(address="3 High Street", shipped_on=datetime.date(2026, 2, 1), service="express")
+    )
+
+    assert field_values(form) == {
+        "address": "3 High Street",
+        "shipped_on": "2026-02-01",
+        "service": ("express", "Express"),
+        "tracking": "(not yet)",
+        "signed_by": "(not yet)",
+    }
+
+
+def test_populate_fills_a_tabular_form_from_an_unsaved_instance(admin_ui, superuser, product):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["lines"].forms[0]
+
+    form.populate(OrderLine(product=product, quantity=4, note="Gift"))
+
+    assert field_values(form) == {
+        "product": (str(product.pk), "Widget"),
+        "quantity": "4",
+        "note": "Gift",
+        "stock": "-",
+    }
+
+
+def test_a_populate_keyword_wins_over_the_source_in_a_tabular_form(
+    admin_ui, superuser, product, order_line_data
+):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["lines"].forms[0]
+
+    form.populate(order_line_data, quantity=7)
+
+    assert field_values(form) == {
+        "product": (str(product.pk), "Widget"),
+        "quantity": "7",
+        "note": "Gift",
+        "stock": "-",
+    }
+
+
+def test_a_populate_keyword_wins_over_the_source_in_a_stacked_form(
+    admin_ui, superuser, delivery_data
+):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["delivery_set"].forms[0]
+
+    form.populate(delivery_data, address="4 Low Street")
+
+    assert field_values(form) == {
+        "address": "4 Low Street",
+        "shipped_on": "2026-02-01",
+        "service": ("express", "Express"),
+        "tracking": "(not yet)",
+        "signed_by": "(not yet)",
+    }
+
+
+def test_populate_keywords_alone_fill_the_fields_they_name_in_a_tabular_form(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["lines"].forms[0]
+
+    form.populate(note="Gift")
+
+    assert field_values(form) == {**EMPTY_ORDER_LINE, "note": "Gift"}
+
+
+def test_populate_keywords_alone_fill_the_fields_they_name_in_a_stacked_form(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["delivery_set"].forms[0]
+
+    form.populate(address="3 High Street")
+
+    assert field_values(form) == {**EMPTY_DELIVERY, "address": "3 High Street"}
+
+
+def test_populating_one_tabular_form_leaves_the_others_as_the_page_rendered_them(
+    admin_ui, superuser, order_line_data
+):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    first, second = page.inlines["lines"].forms
+
+    second.populate(order_line_data)
+
+    assert field_values(first) == EMPTY_ORDER_LINE
+
+
+def test_populating_one_stacked_form_leaves_the_others_as_the_page_rendered_them(
+    admin_ui, superuser, delivery_data
+):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    first, second, third = page.inlines["delivery_set"].forms
+
+    second.populate(delivery_data)
+
+    assert field_values(first) == EMPTY_DELIVERY
+    assert field_values(third) == EMPTY_DELIVERY
+
+
+@pytest.mark.parametrize(
+    ("mode", "filled"),
+    [
+        (PagePopulationMode.REQUIRED, {"product": "Widget", "quantity": "4", "note": ""}),
+        (PagePopulationMode.OPTIONAL, {"product": BLANK[1], "quantity": "1", "note": "Gift"}),
+        (PagePopulationMode.ALL, {"product": "Widget", "quantity": "4", "note": "Gift"}),
+        ("required", {"product": "Widget", "quantity": "4", "note": ""}),
+    ],
+    ids=["required", "optional", "all", "a mode given as its word"],
+)
+def test_a_populate_mode_fills_the_tabular_fields_it_covers_and_leaves_the_rest(
+    admin_ui, superuser, order_line_data, mode, filled
+):
+    """The product is compared by the label of the option chosen."""
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["lines"].forms[0]
+
+    form.populate(order_line_data, mode)
+
+    assert {
+        "product": form.fields["product"].value.label,
+        "quantity": form.fields["quantity"].value,
+        "note": form.fields["note"].value,
+    } == filled
+
+
+@pytest.mark.parametrize(
+    ("mode", "filled"),
+    [
+        (
+            PagePopulationMode.REQUIRED,
+            {"address": "3 High Street", "shipped_on": "", "service": "Express"},
+        ),
+        (
+            PagePopulationMode.OPTIONAL,
+            {"address": "", "shipped_on": "2026-02-01", "service": "Standard"},
+        ),
+        (
+            PagePopulationMode.ALL,
+            {"address": "3 High Street", "shipped_on": "2026-02-01", "service": "Express"},
+        ),
+        ("required", {"address": "3 High Street", "shipped_on": "", "service": "Express"}),
+    ],
+    ids=["required", "optional", "all", "a mode given as its word"],
+)
+def test_a_populate_mode_fills_the_stacked_fields_it_covers_and_leaves_the_rest(
+    admin_ui, superuser, delivery_data, mode, filled
+):
+    """The service is compared by the label of the option chosen."""
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["delivery_set"].forms[0]
+
+    form.populate(delivery_data, mode)
+
+    assert {
+        "address": form.fields["address"].value,
+        "shipped_on": form.fields["shipped_on"].value,
+        "service": form.fields["service"].value.label,
+    } == filled
+
+
+def test_populate_passes_over_a_rendered_only_field_of_a_tabular_form(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["lines"].forms[0]
+
+    form.populate({"note": "Gift", "stock": "Plenty"})
+
+    assert field_values(form) == {**EMPTY_ORDER_LINE, "note": "Gift"}
+
+
+def test_populate_passes_over_a_rendered_only_field_of_a_stacked_form(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    form = page.inlines["delivery_set"].forms[0]
+
+    form.populate({"address": "3 High Street", "tracking": "Somewhere", "signed_by": "Ann"})
+
+    assert field_values(form) == {**EMPTY_DELIVERY, "address": "3 High Street"}
+
+
+def test_a_user_who_may_only_view_has_no_tabular_form_to_populate(
+    admin_ui, order_viewer, order, product
+):
+    OrderLine.objects.create(order=order, product=product, quantity=2, note="Gift")
+    admin_ui.login(order_viewer)
+    page = admin_ui.edit(order)
+    form = page.inlines["lines"].forms[0]
+
+    form.populate(quantity=9, note="Fragile")
+
+    assert field_values(form) == {
+        "product": "Widget",
+        "quantity": "2",
+        "note": "Gift",
+        "stock": "In stock",
+    }
+
+
+def test_a_user_who_may_only_view_has_no_stacked_form_to_populate(admin_ui, order_viewer, order):
+    Delivery.objects.create(order=order, address="1 Main Street")
+    admin_ui.login(order_viewer)
+    page = admin_ui.edit(order)
+    form = page.inlines["delivery_set"].forms[0]
+
+    form.populate(address="4 Low Street", service="express")
+
+    assert field_values(form) == {
+        "address": "1 Main Street",
+        "shipped_on": "(not yet)",
+        "service": "Standard",
+        "tracking": "Track",
+        "signed_by": "(not yet)",
+    }

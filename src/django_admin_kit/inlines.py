@@ -16,7 +16,15 @@ from django.db.models import Model
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from playwright.sync_api import Locator
 
-from .fields import Fields, Fieldset, _field_names, _FieldCategoriesMixin, _TabularField
+from .fields import (
+    Fields,
+    Fieldset,
+    PagePopulationMode,
+    _field_names,
+    _FieldCategoriesMixin,
+    _populate,
+    _TabularField,
+)
 
 if TYPE_CHECKING:
     from .normalize import Normalizers
@@ -254,6 +262,23 @@ class InlineForm(_FieldCategoriesMixin):
         """
         self._check()
         return self._tabular_fields() if self._tabular else self._stacked_fields()
+
+    def populate(
+        self,
+        source: Any = None,
+        mode: PagePopulationMode = PagePopulationMode.ALL,
+        /,
+        **values: Any,
+    ) -> None:
+        """Fill the form from ``source``, from ``values``, or from both, by the rules of
+        ``FormPage.populate``.
+
+        ``source`` is a dictionary read by field name, or any object read by attribute, such
+        as an unsaved instance of the inline's model. A keyword wins over the source for its
+        field. ``mode`` narrows the fields filled to the required or the optional ones. A field
+        the user may only read is passed over.
+        """
+        _populate(self.fields, source, mode, values)
 
     @property
     def can_delete(self) -> bool:

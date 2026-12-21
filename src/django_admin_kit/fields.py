@@ -7,10 +7,13 @@ every field has whether the user may fill it or only read it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from enum import Enum
 from typing import TYPE_CHECKING, Any, Callable, Dict
 from urllib.parse import SplitResult, urlsplit
 
 from django.contrib.admin import ModelAdmin
+from django.db.models import Model
 from django.utils import translation
 from playwright.sync_api import Locator
 
@@ -20,6 +23,22 @@ from .rendered import Link, RenderedValue, text_of
 if TYPE_CHECKING:
     from .pages import ChangelistPage, CreatePage, EditPage, FormPage
     from .widgets import Widget, Widgets
+
+
+_NOTHING = object()
+"""What a source has for a field it says nothing about, which `None` cannot stand for."""
+
+
+class PagePopulationMode(str, Enum):
+    """Which of a form's fields ``FormPage.populate`` and ``InlineForm.populate`` fill.
+
+    A member is its own word, so ``PagePopulationMode.REQUIRED`` and ``"required"`` are
+    the same thing to pass and the same thing to read in a failure.
+    """
+
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    ALL = "all"
 
 
 class FieldChoice:
@@ -386,50 +405,6 @@ class FormField:
         return f"FormField({self._name!r})"
 
 
-class _TabularField(FormField):
-    """A field of a form in a tabular inline, whose box is a cell of the inline's table.
-
-    The admin draws the field's label and help once for the whole column, in ``header``, the
-    heading over the cell. The other arguments are the ones ``FormField`` takes.
-    """
-
-    def __init__(self, element: Locator, name: str, *, header: Locator, **arguments: Any) -> None:
-        super().__init__(element, name, **arguments)
-        self._header = header
-
-    @property
-    def help_text(self) -> str:
-        """The help the admin shows when the user points at the icon next to the column's
-        label, or ``""`` when there is none."""
-        self._check()
-        icon = self._header.locator("img.help-tooltip")
-        if icon.count() == 0:
-            return ""
-        title = icon.get_attribute("title") or ""
-        return " ".join(title.split())
-
-    @property
-    def editable(self) -> bool:
-        """Whether the field has a control to fill, rather than a value to read."""
-        self._check()
-        # The admin draws a value to read in a plain <p>, but a control can be in a <p> too,
-        # such as the input of a stored file. So the cell is searched for a control that posts
-        # under the field's name. Some controls add to that name, such as "_0" for the date of
-        # a date and time.
-        return self._element.locator(f'[name^="{self._html_name}"]').count() > 0
-
-    @property
-    def _label(self) -> Locator:
-        # The heading holds the label's text, and the admin marks a required field on it.
-        return self._header
-
-    @property
-    def _rendered_element(self) -> Locator:
-        # A cell with a value to read holds nothing else. The browser moves some markup, such
-        # as a list, out of the <p> the admin puts it in, so the whole cell is read.
-        return self._element
-
-
 class Fields(Dict[str, FormField]):
     """The fields of a form or of one of its fieldsets, by name, in the order the admin
     presents them.
@@ -442,45 +417,6 @@ class Fields(Dict[str, FormField]):
         raise KeyError(
             f"No field named {key!r} here. Fields: {', '.join(repr(name) for name in self)}."
         )
-
-
-class _FieldCategoriesMixin:
-    """Adds the names of a form's fields by category: required, optional, read-only and
-    editable. The page's own form and the forms of its inlines share it."""
-
-    @property
-    def fields(self) -> Fields:
-        raise NotImplementedError
-
-    @property
-    def required_fields(self) -> set[str]:
-        """The names of the fields the form requires."""
-        return {name for name, field in self.fields.items() if field.required}
-
-    @property
-    def optional_fields(self) -> set[str]:
-        """The names of the fields the user may fill or leave alone.
-
-        A field the user may only read is in neither set: there is nothing to fill.
-        """
-        return {
-            name for name, field in self.fields.items() if field.editable and not field.required
-        }
-
-    @property
-    def readonly_fields(self) -> set[str]:
-        """The names of the fields the user may only read.
-
-        They follow what the admin renders rather than the admin's own ``readonly_fields``,
-        so for a user who may only view, every field is here.
-        """
-        return {name for name, field in self.fields.items() if not field.editable}
-
-    @property
-    def editable_fields(self) -> set[str]:
-        """The names of the fields with a control to fill: the required and the optional
-        ones together."""
-        return {name for name, field in self.fields.items() if field.editable}
 
 
 class Fieldset:
@@ -630,6 +566,135 @@ class Fieldset:
         # The "Show" and "Hide" link the admin's script adds before Django 5.1, or the
         # summary of the `details` later versions draw.
         return self._element.locator(":scope > h2 > a.collapse-toggle, :scope > details > summary")
+
+
+class _TabularField(FormField):
+    """A field of a form in a tabular inline, whose box is a cell of the inline's table.
+
+    The admin draws the field's label and help once for the whole column, in ``header``, the
+    heading over the cell. The other arguments are the ones ``FormField`` takes.
+    """
+
+    def __init__(self, element: Locator, name: str, *, header: Locator, **arguments: Any) -> None:
+        super().__init__(element, name, **arguments)
+        self._header = header
+
+    @property
+    def help_text(self) -> str:
+        """The help the admin shows when the user points at the icon next to the column's
+        label, or ``""`` when there is none."""
+        self._check()
+        icon = self._header.locator("img.help-tooltip")
+        if icon.count() == 0:
+            return ""
+        title = icon.get_attribute("title") or ""
+        return " ".join(title.split())
+
+    @property
+    def editable(self) -> bool:
+        """Whether the field has a control to fill, rather than a value to read."""
+        self._check()
+        # The admin draws a value to read in a plain <p>, but a control can be in a <p> too,
+        # such as the input of a stored file. So the cell is searched for a control that posts
+        # under the field's name. Some controls add to that name, such as "_0" for the date of
+        # a date and time.
+        return self._element.locator(f'[name^="{self._html_name}"]').count() > 0
+
+    @property
+    def _label(self) -> Locator:
+        # The heading holds the label's text, and the admin marks a required field on it.
+        return self._header
+
+    @property
+    def _rendered_element(self) -> Locator:
+        # A cell with a value to read holds nothing else. The browser moves some markup, such
+        # as a list, out of the <p> the admin puts it in, so the whole cell is read.
+        return self._element
+
+
+class _FieldCategoriesMixin:
+    """Adds the names of a form's fields by category: required, optional, read-only and
+    editable. The page's own form and the forms of its inlines share it."""
+
+    @property
+    def fields(self) -> Fields:
+        raise NotImplementedError
+
+    @property
+    def required_fields(self) -> set[str]:
+        """The names of the fields the form requires."""
+        return {name for name, field in self.fields.items() if field.required}
+
+    @property
+    def optional_fields(self) -> set[str]:
+        """The names of the fields the user may fill or leave alone.
+
+        A field the user may only read is in neither set: there is nothing to fill.
+        """
+        return {
+            name for name, field in self.fields.items() if field.editable and not field.required
+        }
+
+    @property
+    def readonly_fields(self) -> set[str]:
+        """The names of the fields the user may only read.
+
+        They follow what the admin renders rather than the admin's own ``readonly_fields``,
+        so for a user who may only view, every field is here.
+        """
+        return {name for name, field in self.fields.items() if not field.editable}
+
+    @property
+    def editable_fields(self) -> set[str]:
+        """The names of the fields with a control to fill: the required and the optional
+        ones together."""
+        return {name for name, field in self.fields.items() if field.editable}
+
+
+def _populate(
+    fields: Fields, source: Any, mode: PagePopulationMode, values: dict[str, Any]
+) -> None:
+    """Fill ``fields`` from ``source`` and ``values``, as ``FormPage.populate`` describes it.
+
+    The page's own form and an inline form both fill their fields this way.
+    """
+    wanted = PagePopulationMode(mode)
+    for name, field in fields.items():
+        if not _should_populate(field, wanted):
+            continue
+        value = values[name] if name in values else _value_of(source, name)
+        if value is not _NOTHING:
+            field.fill(value)
+
+
+def _should_populate(field: FormField, mode: PagePopulationMode) -> bool:
+    """Whether populating a form in ``mode`` fills ``field``. A field the user may only read is
+    never filled."""
+    if not field.editable:
+        return False
+    if mode is PagePopulationMode.REQUIRED:
+        return field.required
+    if mode is PagePopulationMode.OPTIONAL:
+        return not field.required
+    return True
+
+
+def _value_of(source: Any, name: str) -> Any:
+    """What ``source`` holds for the field named ``name``, or ``_NOTHING``.
+
+    A dictionary is read by key and anything else by attribute, so a model instance, a
+    namespace and a project's own object are all sources, and only the form's own field
+    names are ever asked for.
+    """
+    if source is None:
+        return _NOTHING
+    if isinstance(source, Mapping):
+        return source.get(name, _NOTHING)
+    # A many-to-many field holds the related objects, which an unsaved instance has none
+    # of yet: Django refuses to look them up until it has a primary key.
+    if isinstance(source, Model) and name in {f.name for f in source._meta.many_to_many}:
+        return _NOTHING if source.pk is None else list(getattr(source, name).all())
+    return getattr(source, name, _NOTHING)
 
 
 def _field_names(element: Locator) -> list[str]:
