@@ -34,6 +34,16 @@ EMPTY_DELIVERY = {
     "signed_by": "(not yet)",
 }
 
+# What the admin says under a required field left empty.
+REQUIRED = "This field is required."
+
+# One mistake in one inline form, by kind, as the inline's prefix, the form's position and what
+# it is filled with: a second line without its product, and a delivery without its address.
+MISTAKES = [
+    ("lines", 1, {"quantity": 2}),
+    ("delivery_set", 0, {"shipped_on": datetime.date(2026, 2, 1)}),
+]
+
 
 # Inlines of a product, one for each foreign key that points at the product: the order lines
 # through `OrderLine.product`, the bundles the product leads through `Bundle.lead`, and the
@@ -119,6 +129,17 @@ def delivery_data():
         "shipped_on": datetime.date(2026, 2, 1),
         "service": "express",
     }
+
+
+@pytest.fixture
+def order_form(admin_ui, superuser, product):
+    """An order's create page with its reference and its first line filled in, so the admin
+    accepts it until a test adds a mistake."""
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    page.populate(reference="A-200")
+    page.inlines["lines"].forms[0].populate(product=product)
+    return page
 
 
 def field_values(form):
@@ -809,3 +830,109 @@ def test_a_user_who_may_only_view_has_no_stacked_form_to_populate(admin_ui, orde
         "tracking": "Track",
         "signed_by": "(not yet)",
     }
+
+
+@pytest.mark.parametrize("prefix", PREFIXES, ids=["tabular", "stacked"])
+def test_an_inline_and_its_forms_show_no_errors_before_the_page_is_saved(
+    admin_ui, superuser, prefix
+):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    inline = page.inlines[prefix]
+
+    assert inline.errors == []
+    for form in inline.forms:
+        assert not form.errors
+        assert form.errors.non_field == []
+        assert form.errors.fields == {}
+
+
+def test_a_tabular_form_shows_the_errors_of_its_fields(order_form):
+    order_form.inlines["lines"].forms[1].populate(quantity=2)
+
+    result = order_form.save()
+
+    first, second = result.page.inlines["lines"].forms
+    assert second.errors.fields == {"product": [REQUIRED]}
+    assert second.errors.non_field == []
+    assert not first.errors
+
+
+def test_a_stacked_form_shows_the_errors_of_its_fields(order_form):
+    order_form.inlines["delivery_set"].forms[0].populate(shipped_on=datetime.date(2026, 2, 1))
+
+    result = order_form.save()
+
+    first, second, third = result.page.inlines["delivery_set"].forms
+    assert first.errors.fields == {"address": [REQUIRED]}
+    assert first.errors.non_field == []
+    assert not second.errors
+    assert not third.errors
+
+
+def test_a_tabular_form_shows_its_errors_as_a_whole(order_form):
+    order_form.inlines["lines"].forms[0].populate(quantity=11)
+
+    result = order_form.save()
+
+    first, second = result.page.inlines["lines"].forms
+    assert first.errors.non_field == ["A line of more than 10 needs a note."]
+    assert first.errors.fields == {}
+    assert not second.errors
+
+
+def test_a_stacked_form_shows_its_errors_as_a_whole(order_form):
+    order_form.inlines["delivery_set"].forms[0].populate(address="1 Main Street", service="express")
+
+    result = order_form.save()
+
+    first, second, third = result.page.inlines["delivery_set"].forms
+    assert first.errors.non_field == ["An express delivery needs a ship date."]
+    assert first.errors.fields == {}
+    assert not second.errors
+    assert not third.errors
+
+
+def test_a_tabular_inline_shows_its_errors_as_a_whole_apart_from_its_forms(order_form, product):
+    order_form.inlines["lines"].forms[1].populate(product=product)
+
+    result = order_form.save()
+
+    inline = result.page.inlines["lines"]
+    assert inline.errors == ["An order lists each product once."]
+    assert [bool(form.errors) for form in inline.forms] == [False, False]
+
+
+def test_a_stacked_inline_shows_its_errors_as_a_whole_apart_from_its_forms(order_form):
+    first, second, _ = order_form.inlines["delivery_set"].forms
+    first.populate(address="1 Main Street")
+    second.populate(address="1 Main Street")
+
+    result = order_form.save()
+
+    inline = result.page.inlines["delivery_set"]
+    assert inline.errors == ["An order sends one delivery to each address."]
+    assert [bool(form.errors) for form in inline.forms] == [False, False, False]
+
+
+@pytest.mark.parametrize(("prefix", "position", "values"), MISTAKES, ids=["tabular", "stacked"])
+def test_a_mistake_in_an_inline_form_shows_the_notice_above_the_page(
+    order_form, prefix, position, values
+):
+    order_form.inlines[prefix].forms[position].populate(values)
+
+    result = order_form.save()
+
+    assert result.page.errors.banner == "Please correct the error below."
+
+
+@pytest.mark.parametrize(("prefix", "position", "values"), MISTAKES, ids=["tabular", "stacked"])
+def test_a_mistake_in_an_inline_form_is_not_an_error_of_the_page_form(
+    order_form, prefix, position, values
+):
+    order_form.inlines[prefix].forms[position].populate(values)
+
+    result = order_form.save()
+
+    assert result.page.errors.non_field == []
+    assert result.page.errors.fields == {}

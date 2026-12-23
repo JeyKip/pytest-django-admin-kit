@@ -359,8 +359,54 @@ class BundleAdmin(admin.ModelAdmin):
     raw_id_fields = ("replacement", "spares")
 
 
+class OrderLineForm(forms.ModelForm):
+    """Asks for a note on a large line, so a line form can be rejected as a whole."""
+
+    def clean(self):
+        cleaned_data = super().clean()
+        quantity = cleaned_data.get("quantity") or 0
+        if quantity > 10 and not cleaned_data.get("note"):
+            raise forms.ValidationError("A line of more than 10 needs a note.")
+        return cleaned_data
+
+
+class OrderLineFormSet(forms.BaseInlineFormSet):
+    """Lists each product once, so the lines can be rejected together."""
+
+    def clean(self):
+        super().clean()
+        products = [form.cleaned_data.get("product") for form in _kept_forms(self)]
+        products = [product for product in products if product is not None]
+        if len(products) != len(set(products)):
+            raise forms.ValidationError("An order lists each product once.")
+
+
+class DeliveryForm(forms.ModelForm):
+    """Asks for a ship date on an express delivery, so a delivery form can be rejected as a
+    whole."""
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("service") == "express" and not cleaned_data.get("shipped_on"):
+            raise forms.ValidationError("An express delivery needs a ship date.")
+        return cleaned_data
+
+
+class DeliveryFormSet(forms.BaseInlineFormSet):
+    """Sends one delivery to each address, so the deliveries can be rejected together."""
+
+    def clean(self):
+        super().clean()
+        addresses = [form.cleaned_data.get("address") for form in _kept_forms(self)]
+        addresses = [address for address in addresses if address]
+        if len(addresses) != len(set(addresses)):
+            raise forms.ValidationError("An order sends one delivery to each address.")
+
+
 class OrderLineInline(admin.TabularInline):
     model = OrderLine
+    form = OrderLineForm
+    formset = OrderLineFormSet
     # An order has one to three lines. The page shows one empty form more than it needs.
     min_num = 1
     max_num = 3
@@ -378,6 +424,8 @@ class OrderLineInline(admin.TabularInline):
 
 class DeliveryInline(admin.StackedInline):
     model = Delivery
+    form = DeliveryForm
+    formset = DeliveryFormSet
     # A link and a value that is always empty, both rendered only, next to the fields to fill.
     # The empty one shows the inline's own text for an empty value.
     readonly_fields = ("tracking", "signed_by")
@@ -421,3 +469,13 @@ class OrderAdmin(admin.ModelAdmin):
         if obj is not None and obj.closed:
             return OrderLineInline, ArchivedDeliveryInline
         return super().get_inlines(request, obj)
+
+
+def _kept_forms(formset):
+    """The forms of ``formset`` that will be saved: filled in, valid, and not marked
+    for deletion."""
+    return [
+        form
+        for form in formset.forms
+        if form.has_changed() and form.is_valid() and not form.cleaned_data.get("DELETE")
+    ]

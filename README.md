@@ -602,6 +602,22 @@ line.populate({"product": widget, "quantity": 3}, note="Fragile")
 line.populate({"product": widget, "quantity": 3, "note": "Fragile"}, PagePopulationMode.REQUIRED)
 ```
 
+A rejected page shows its inlines' errors too. An inline form's `errors` read like the page's,
+without the notice: the form's own errors in `non_field`, and its fields' errors in `fields`. An
+inline's `errors` are the errors of the whole inline, such as a rule that compares its forms. An
+error in an inline shows the notice above the page, but the page's own `non_field` and `fields`
+leave it out.
+
+```python
+result = page.save()
+
+lines = result.page.inlines["lines"]
+assert result.page.errors.banner == "Please correct the errors below."
+assert lines.errors == ["An order lists each product once."]
+assert lines.forms[1].errors.fields == {"product": ["This field is required."]}
+assert lines.forms[0].errors.non_field == ["A line of more than 10 needs a note."]
+```
+
 A rendered-only field shows the inline admin's own text for an empty value. The package finds the
 inline admin among the model admin's `inlines` by the prefix it posts, since it has no request to
 call `get_inlines()` with. So when `get_inlines()` returns another class for the same relation, its

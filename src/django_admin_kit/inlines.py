@@ -16,6 +16,7 @@ from django.db.models import Model
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from playwright.sync_api import Locator
 
+from .errors import FormErrors
 from .fields import (
     Fields,
     Fieldset,
@@ -25,6 +26,7 @@ from .fields import (
     _populate,
     _TabularField,
 )
+from .rendered import text_of
 
 if TYPE_CHECKING:
     from .normalize import Normalizers
@@ -163,6 +165,23 @@ class Inline:
         self._check()
         return self._add_link.is_visible()
 
+    @property
+    def errors(self) -> list[str]:
+        """The errors the admin shows at the top of the inline, in order, or ``[]`` when it
+        shows none.
+
+        These errors don't belong to any one form. They come from rules that look at all the
+        forms together, such as "the same product is in two lines" or "an order needs at least
+        one line". The errors of one form are in that form's ``errors``.
+        """
+        self._check()
+        # The admin shows them in a list at the top of the inline's box, the fieldset under the
+        # heading. From Django 5.1 that box can fold, and then the list is in its <details>.
+        # Only the box's direct children are searched, which leaves out the lists of the forms.
+        box = self._element.locator(":scope > fieldset, :scope > div > fieldset").first
+        items = box.locator(":scope > ul.errorlist > li, :scope > details > ul.errorlist > li")
+        return [text_of(item) for item in items.all()]
+
     def add(self) -> InlineForm:
         """Click "Add another", and return the empty form it adds, the last of ``forms``.
 
@@ -263,6 +282,13 @@ class InlineForm(_FieldCategoriesMixin):
         self._check()
         return self._tabular_fields() if self._tabular else self._stacked_fields()
 
+    @property
+    def errors(self) -> FormErrors:
+        """The validation errors the form shows: its own as a whole, and those of each field.
+        None until the admin rejects the page."""
+        self._check()
+        return FormErrors(self._non_field_error_items, lambda: self.fields)
+
     def populate(
         self,
         source: Any = None,
@@ -308,6 +334,19 @@ class InlineForm(_FieldCategoriesMixin):
                 "allows it."
             )
         self._delete_box.check()
+
+    def _non_field_error_items(self) -> Locator:
+        self._check()
+        if self._tabular:
+            # A row has no room for them, so the admin shows them in a row of their own, right
+            # before the form's row.
+            errors_row = self._element.locator(
+                "xpath=preceding-sibling::tr[1][contains(concat(' ', @class, ' '), "
+                "' row-form-errors ')]"
+            )
+            return errors_row.locator("ul.errorlist > li")
+        # A stacked form shows them at its top, under its heading.
+        return self._element.locator(":scope > ul.errorlist > li")
 
     @property
     def _delete_box(self) -> Locator:
