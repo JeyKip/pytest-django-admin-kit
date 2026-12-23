@@ -80,10 +80,16 @@ def order(db):
 
 
 @pytest.fixture
-def order_lines(order, product):
+def gadget(db):
+    """A second product, for a second line: the order admin lists each product once."""
+    return Product.objects.create(name="Gadget", sku="SKU-2", price="5.00")
+
+
+@pytest.fixture
+def order_lines(order, product, gadget):
     return [
         OrderLine.objects.create(order=order, product=product, quantity=2),
-        OrderLine.objects.create(order=order, product=product, quantity=5),
+        OrderLine.objects.create(order=order, product=gadget, quantity=5),
     ]
 
 
@@ -132,9 +138,10 @@ def delivery_data():
 
 
 @pytest.fixture
-def order_form(admin_ui, superuser, product):
+def order_form(admin_ui, superuser, product, gadget):
     """An order's create page with its reference and its first line filled in, so the admin
-    accepts it until a test adds a mistake."""
+    accepts it until a test adds a mistake. Both products exist before the page loads, so a
+    line can pick either."""
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
     page.populate(reference="A-200")
@@ -144,6 +151,18 @@ def order_form(admin_ui, superuser, product):
 
 def field_values(form):
     return {name: field.value for name, field in form.fields.items()}
+
+
+def saved_lines(reference):
+    """The lines stored for the order with ``reference``, in the order they were saved."""
+    lines = OrderLine.objects.filter(order__reference=reference).order_by("pk")
+    return list(lines.values_list("product__name", "quantity", "note"))
+
+
+def saved_deliveries(reference):
+    """The deliveries stored for the order with ``reference``, in the order they were saved."""
+    deliveries = Delivery.objects.filter(order__reference=reference).order_by("pk")
+    return list(deliveries.values_list("address", "shipped_on", "service"))
 
 
 def test_a_create_page_lists_its_inlines_by_prefix_in_the_admin_order(admin_ui, superuser):
@@ -936,3 +955,211 @@ def test_a_mistake_in_an_inline_form_is_not_an_error_of_the_page_form(
 
     assert result.page.errors.non_field == []
     assert result.page.errors.fields == {}
+
+
+def test_saving_the_page_saves_each_filled_tabular_form(order_form, gadget):
+    order_form.inlines["lines"].forms[1].populate(product=gadget, quantity=3, note="Gift")
+
+    result = order_form.save()
+
+    assert result.success
+    assert saved_lines("A-200") == [("Widget", 1, ""), ("Gadget", 3, "Gift")]
+
+
+def test_saving_the_page_saves_each_filled_stacked_form(order_form):
+    first, second, _ = order_form.inlines["delivery_set"].forms
+    first.populate(address="1 Main Street")
+    second.populate(
+        address="2 Side Street", shipped_on=datetime.date(2026, 2, 1), service="express"
+    )
+
+    result = order_form.save()
+
+    assert result.success
+    assert saved_deliveries("A-200") == [
+        ("1 Main Street", None, "standard"),
+        ("2 Side Street", datetime.date(2026, 2, 1), "express"),
+    ]
+
+
+def test_saving_the_page_saves_an_added_tabular_form(order_form, gadget):
+    order_form.inlines["lines"].add().populate(product=gadget, quantity=2)
+
+    result = order_form.save()
+
+    assert result.success
+    assert saved_lines("A-200") == [("Widget", 1, ""), ("Gadget", 2, "")]
+
+
+def test_saving_the_page_saves_an_added_stacked_form(order_form):
+    order_form.inlines["delivery_set"].add().populate(address="4 Low Street")
+
+    result = order_form.save()
+
+    assert result.success
+    assert saved_deliveries("A-200") == [("4 Low Street", None, "standard")]
+
+
+def test_saving_the_page_saves_a_changed_tabular_form(admin_ui, superuser, order, order_lines):
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    page.inlines["lines"].forms[0].populate(quantity=3)
+
+    result = page.save()
+
+    assert result.success
+    assert saved_lines("A-100") == [("Widget", 3, ""), ("Gadget", 5, "")]
+
+
+def test_saving_the_page_saves_a_changed_stacked_form(
+    admin_ui, superuser, order, order_lines, deliveries
+):
+    """The order has lines too, since the order admin asks for at least one."""
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    page.inlines["delivery_set"].forms[0].populate(
+        service="express", shipped_on=datetime.date(2026, 2, 1)
+    )
+
+    result = page.save()
+
+    assert result.success
+    assert saved_deliveries("A-100") == [
+        ("1 Main Street", datetime.date(2026, 2, 1), "express"),
+        ("2 Side Street", None, "standard"),
+    ]
+
+
+def test_saving_the_page_deletes_the_object_of_a_marked_tabular_form(
+    admin_ui, superuser, order, order_lines
+):
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    page.inlines["lines"].forms[1].mark_for_deletion()
+
+    result = page.save()
+
+    assert result.success
+    assert saved_lines("A-100") == [("Widget", 2, "")]
+
+
+def test_saving_the_page_deletes_the_object_of_a_marked_stacked_form(
+    admin_ui, superuser, order, order_lines, deliveries
+):
+    """The order has lines too, since the order admin asks for at least one."""
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    page.inlines["delivery_set"].forms[0].mark_for_deletion()
+
+    result = page.save()
+
+    assert result.success
+    assert saved_deliveries("A-100") == [("2 Side Street", None, "standard")]
+
+
+def test_a_rejected_page_shows_a_filled_tabular_form_as_it_was_filled(admin_ui, superuser, product):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    page.inlines["lines"].forms[0].populate(product=product, quantity=3, note="Gift")
+
+    result = page.save()
+
+    assert not result.success
+    first, second = result.page.inlines["lines"].forms
+    assert field_values(first) == {
+        "product": (str(product.pk), "Widget"),
+        "quantity": "3",
+        "note": "Gift",
+        "stock": "-",
+    }
+    assert field_values(second) == EMPTY_ORDER_LINE
+
+
+def test_a_rejected_page_shows_a_filled_stacked_form_as_it_was_filled(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    page.inlines["delivery_set"].forms[0].populate(
+        address="3 High Street", shipped_on=datetime.date(2026, 2, 1), service="express"
+    )
+
+    result = page.save()
+
+    assert not result.success
+    first, second, third = result.page.inlines["delivery_set"].forms
+    assert field_values(first) == {
+        "address": "3 High Street",
+        "shipped_on": "2026-02-01",
+        "service": ("express", "Express"),
+        "tracking": "(not yet)",
+        "signed_by": "(not yet)",
+    }
+    assert field_values(second) == EMPTY_DELIVERY
+    assert field_values(third) == EMPTY_DELIVERY
+
+
+def test_a_rejected_page_shows_an_added_tabular_form_as_it_was_filled(admin_ui, superuser, product):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    page.inlines["lines"].add().populate(product=product, quantity=3)
+
+    result = page.save()
+
+    assert not result.success
+    lines = result.page.inlines["lines"]
+    assert lines.total_forms == 3
+    assert field_values(lines.forms[2]) == {
+        "product": (str(product.pk), "Widget"),
+        "quantity": "3",
+        "note": "",
+        "stock": "-",
+    }
+
+
+def test_a_rejected_page_shows_an_added_stacked_form_as_it_was_filled(admin_ui, superuser):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    page.inlines["delivery_set"].add().populate(address="4 Low Street")
+
+    result = page.save()
+
+    assert not result.success
+    deliveries = result.page.inlines["delivery_set"]
+    assert deliveries.total_forms == 4
+    assert field_values(deliveries.forms[3]) == {**EMPTY_DELIVERY, "address": "4 Low Street"}
+
+
+def test_a_rejected_page_keeps_a_tabular_form_marked_for_deletion(
+    admin_ui, superuser, order, order_lines
+):
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    page.populate(reference="")
+    page.inlines["lines"].forms[1].mark_for_deletion()
+
+    result = page.save()
+
+    assert not result.success
+    first, second, _ = result.page.inlines["lines"].forms
+    assert not first.marked_for_deletion
+    assert second.marked_for_deletion
+    assert saved_lines("A-100") == [("Widget", 2, ""), ("Gadget", 5, "")]
+
+
+def test_a_rejected_page_keeps_a_stacked_form_marked_for_deletion(
+    admin_ui, superuser, order, deliveries
+):
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    page.populate(reference="")
+    page.inlines["delivery_set"].forms[0].mark_for_deletion()
+
+    result = page.save()
+
+    assert not result.success
+    first, second, *_ = result.page.inlines["delivery_set"].forms
+    assert first.marked_for_deletion
+    assert not second.marked_for_deletion
+    assert saved_deliveries("A-100") == [
+        ("1 Main Street", None, "standard"),
+        ("2 Side Street", None, "standard"),
+    ]

@@ -602,6 +602,32 @@ line.populate({"product": widget, "quantity": 3}, note="Fragile")
 line.populate({"product": widget, "quantity": 3, "note": "Fragile"}, PagePopulationMode.REQUIRED)
 ```
 
+Saving the page saves its inlines with it, the way a user's click does: a filled or added form
+creates an object, a changed form updates its object, and a marked form deletes its object. An
+empty form the test leaves alone is skipped, as the admin skips it. A full test of an order and
+its lines:
+
+```python
+page = admin_ui.edit(order)
+lines = page.inlines["lines"]
+
+lines.forms[0].populate(quantity=3)        # change the first line
+lines.forms[1].mark_for_deletion()         # delete the second
+lines.forms[2].populate(product=gadget)    # fill the empty form
+
+result = page.save()
+
+assert result.success
+assert [(line.product, line.quantity) for line in order.lines.order_by("pk")] == [
+    (widget, 3),
+    (gadget, 1),
+]
+```
+
+A rejected page shows every inline form again as it was sent: filled and added forms with their
+values, and marked forms still marked. Nothing is saved, so the test can fix the mistake and save
+again.
+
 A rejected page shows its inlines' errors too. An inline form's `errors` read like the page's,
 without the notice: the form's own errors in `non_field`, and its fields' errors in `fields`. An
 inline's `errors` are the errors of the whole inline, such as a rule that compares its forms. An

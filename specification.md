@@ -3894,7 +3894,7 @@ Editing:
 * inline validation errors at field, form and formset level, the last being errors of the
   whole inline such as a rule across its forms (done);
 * submitting the parent form saves the inlines with it, and a rejected submission renders the
-  inline forms back.
+  inline forms back (done).
 
 One-to-many relationships are edited through inlines, so this release covers them.
 
