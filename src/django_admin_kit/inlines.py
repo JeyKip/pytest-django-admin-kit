@@ -115,14 +115,14 @@ class Inline:
         model = _inline_model(self._parent_admin, self._prefix)
         admin = _inline_admin(self._parent_admin, self._prefix, model)
         tabular = self._element.get_attribute("data-inline-type") == "tabular"
+        form_class: type[InlineForm] = _TabularInlineForm if tabular else _StackedInlineForm
         box = self._box
         return [
-            InlineForm(
+            form_class(
                 candidates.nth(position),
                 prefix,
                 box=box,
                 model=model,
-                tabular=tabular,
                 language=self._language,
                 check=self._check,
                 normalizers=self._normalizers,
@@ -240,14 +240,14 @@ class Inline:
 
 
 class InlineForm(_FieldCategoriesMixin):
-    """One form of an inline, the one at its position.
+    """One form of an inline, the one at its position. A tabular inline and a stacked one draw
+    their forms differently, so each has a class of its own built on this one.
 
     ``element`` is the row or the box the admin draws the form in, and ``prefix`` the one its
     controls post under, such as ``"lines-0"``. ``box`` is the fieldset of the inline the form
     is in, opened before the form is changed when it is collapsed. ``model`` is the model the
-    inline edits, or ``None`` when it is not known. ``tabular`` says whether the form is a row
-    of a table, rather than a box of its own. ``check`` is run before every read. The other
-    arguments are what the form's fields are built with, as ``FormField`` describes them.
+    inline edits, or ``None`` when it is not known. ``check`` is run before every read. The
+    other arguments are what the form's fields are built with, as ``FormField`` describes them.
     """
 
     def __init__(
@@ -257,7 +257,6 @@ class InlineForm(_FieldCategoriesMixin):
         *,
         box: Fieldset,
         model: type[Model] | None,
-        tabular: bool,
         language: str,
         check: Callable[[], None],
         normalizers: Normalizers,
@@ -269,7 +268,6 @@ class InlineForm(_FieldCategoriesMixin):
         self._prefix = prefix
         self._box = box
         self._model = model
-        self._tabular = tabular
         self._language = language
         self._check = check
         self._normalizers = normalizers
@@ -308,7 +306,7 @@ class InlineForm(_FieldCategoriesMixin):
         ``"lines-0-quantity"``. A field the admin renders hidden is not here, as on the page.
         """
         self._check()
-        return self._tabular_fields() if self._tabular else self._stacked_fields()
+        return self._read_fields()
 
     @property
     def errors(self) -> FormErrors:
@@ -364,45 +362,41 @@ class InlineForm(_FieldCategoriesMixin):
         self._box._reveal_fields()
         self._delete_box.check()
 
-    def _non_field_error_items(self) -> Locator:
-        self._check()
-        if self._tabular:
-            # A row has no room for them, so the admin shows them in a row of their own, right
-            # before the form's row.
-            errors_row = self._element.locator(
-                "xpath=preceding-sibling::tr[1][contains(concat(' ', @class, ' '), "
-                "' row-form-errors ')]"
-            )
-            return errors_row.locator("ul.errorlist > li")
-        # A stacked form shows them at its top, under its heading.
-        return self._element.locator(":scope > ul.errorlist > li")
-
     @property
     def _delete_box(self) -> Locator:
         return self._element.locator(f'input[name="{self._prefix}-DELETE"]')
 
-    def _stacked_fields(self) -> Fields:
-        # A stacked form draws its fields in fieldsets, the way the page's own form does.
-        fields = Fields()
-        for element in self._element.locator(":scope > fieldset.module").all():
-            fieldset = _StackedFormFieldset(
-                element,
-                language=self._language,
-                check=self._check,
-                normalizers=self._normalizers,
-                model_admin=self._model_admin,
-                widgets=self._widgets,
-                page=self._page,
-                prefix=self._prefix,
-                inline_box=self._box,
-            )
-            fields.update(fieldset.fields)
-        return fields
+    def _read_fields(self) -> Fields:
+        """The form's fields, found the way its kind of inline draws them."""
+        raise NotImplementedError
 
-    def _tabular_fields(self) -> Fields:
-        # A tabular form draws each field in a cell of its row. The cell's heading is the one
-        # at the same position. It is not found by name, since the admin doesn't give the
-        # heading of a function in `readonly_fields` the name it gives the cell.
+    def _non_field_error_items(self) -> Locator:
+        """The items of the errors the form shows as a whole, found the way its kind of inline
+        draws them."""
+        raise NotImplementedError
+
+
+class Inlines(Dict[str, Inline]):
+    """The inlines of a form, by prefix, in the order the admin shows them.
+
+    A plain dict, like ``Fields``. Only a miss says more than a bare ``KeyError`` would.
+    """
+
+    def __missing__(self, key: str) -> Inline:
+        raise KeyError(
+            f"No inline with the prefix {key!r} here. Inlines: "
+            f"{', '.join(repr(prefix) for prefix in self) or 'none'}."
+        )
+
+
+class _TabularInlineForm(InlineForm):
+    """A form of a tabular inline: a row of the inline's table. It takes the arguments
+    ``InlineForm`` takes."""
+
+    def _read_fields(self) -> Fields:
+        # Each field is drawn in a cell of the row. The cell's heading is the one at the same
+        # position. It is not found by name, since the admin doesn't give the heading of a
+        # function in `readonly_fields` the name it gives the cell.
         headers = self._element.locator("xpath=ancestor::table[1]/thead/tr/th")
         fields = Fields()
         for position, cell in enumerate(self._element.locator(":scope > td").all()):
@@ -424,18 +418,43 @@ class InlineForm(_FieldCategoriesMixin):
                 )
         return fields
 
-
-class Inlines(Dict[str, Inline]):
-    """The inlines of a form, by prefix, in the order the admin shows them.
-
-    A plain dict, like ``Fields``. Only a miss says more than a bare ``KeyError`` would.
-    """
-
-    def __missing__(self, key: str) -> Inline:
-        raise KeyError(
-            f"No inline with the prefix {key!r} here. Inlines: "
-            f"{', '.join(repr(prefix) for prefix in self) or 'none'}."
+    def _non_field_error_items(self) -> Locator:
+        self._check()
+        # A row has no room for them, so the admin shows them in a row of their own, right
+        # before the form's row.
+        errors_row = self._element.locator(
+            "xpath=preceding-sibling::tr[1][contains(concat(' ', @class, ' '), "
+            "' row-form-errors ')]"
         )
+        return errors_row.locator("ul.errorlist > li")
+
+
+class _StackedInlineForm(InlineForm):
+    """A form of a stacked inline: a box of its own, under the one before it. It takes the
+    arguments ``InlineForm`` takes."""
+
+    def _read_fields(self) -> Fields:
+        # The fields are drawn in fieldsets, the way the page's own form draws them.
+        fields = Fields()
+        for element in self._element.locator(":scope > fieldset.module").all():
+            fieldset = _StackedFormFieldset(
+                element,
+                language=self._language,
+                check=self._check,
+                normalizers=self._normalizers,
+                model_admin=self._model_admin,
+                widgets=self._widgets,
+                page=self._page,
+                prefix=self._prefix,
+                inline_box=self._box,
+            )
+            fields.update(fieldset.fields)
+        return fields
+
+    def _non_field_error_items(self) -> Locator:
+        self._check()
+        # They are at the top of the form, under its heading.
+        return self._element.locator(":scope > ul.errorlist > li")
 
 
 class _StackedFormFieldset(Fieldset):
