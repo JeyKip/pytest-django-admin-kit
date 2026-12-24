@@ -493,6 +493,170 @@ page.populate(manual)                       # its stored files are uploaded agai
 page.populate(SimpleNamespace(name="Widget", price="19.99"))
 ```
 
+**Finding a form's inlines.** `page.inlines` lists the inlines the admin draws under the form's
+own fields, tabular and stacked, in the order it shows them. Each one is addressed by the prefix
+its formset posts, the name of the relation on the parent's side, as a field is addressed by its
+name rather than its label.
+
+```python
+page = admin_ui.edit(order)
+
+assert list(page.inlines) == ["lines", "delivery_set"]
+lines = page.inlines["lines"]
+assert lines.prefix == "lines"
+```
+
+An inline's `forms` are its forms by position: the ones for saved objects first, then the empty
+ones, without the hidden template the admin copies new forms from. A form's `object` is the saved
+instance it stands for, asked from the database each time, or `None` for an empty form.
+
+```python
+assert [form.object for form in lines.forms] == [first_line, second_line, None]
+```
+
+An inline counts its forms: all of them in `total_forms`, and the ones for saved objects in
+`initial_forms`. `min_forms` and `max_forms` are the limits the page was given, the inline admin's
+`min_num` and `max_num`. Without them they read as Django's defaults, `0` and `1000`. For a user
+who may not add, `max_forms` is `0`.
+
+```python
+assert lines.total_forms == 3
+assert lines.initial_forms == 2
+assert lines.min_forms == 1
+assert lines.max_forms == 3
+```
+
+`add()` clicks the inline's "Add another" link and returns the empty form it adds. `can_add` says
+whether the link is there. It isn't once the inline has its maximum number of forms, nor for a
+user who may not add, and `add()` then raises `LookupError`.
+
+```python
+page = admin_ui.create(Order)
+lines = page.inlines["lines"]
+
+line = lines.add()
+line.fields["quantity"].fill(3)
+assert lines.total_forms == 3
+assert not lines.can_add
+```
+
+`mark_for_deletion()` checks a form's delete box, and saving the page then deletes the object.
+`can_delete` says whether the form has the box. Only a form for a saved object does, when the user
+may delete it and the inline admin allows it. Without a box `mark_for_deletion()` raises
+`LookupError`.
+
+```python
+page = admin_ui.edit(order)
+line = page.inlines["lines"].forms[0]
+
+assert line.can_delete
+line.mark_for_deletion()
+assert line.marked_for_deletion
+```
+
+A form's `fields` are read and filled like the page's own, by name without the form's prefix.
+Each field's `html_name` is the name its control posts, with the prefix.
+
+```python
+deliveries = page.inlines["delivery_set"]
+fields = deliveries.forms[0].fields
+
+assert list(fields) == ["address", "shipped_on", "service", "tracking", "signed_by"]
+assert fields["address"].html_name == "delivery_set-0-address"
+assert fields["address"].required
+fields["shipped_on"].fill(date(2026, 2, 1))
+assert fields["tracking"].links == [("Track", f"/track/{delivery.pk}/")]
+```
+
+In a tabular inline, a field's `label`, `required` and `help_text` come from the heading of its
+column, where the admin shows them once for all the rows.
+
+```python
+quantity = page.inlines["lines"].forms[0].fields["quantity"]
+
+assert quantity.label == "Quantity"
+assert quantity.help_text == "How many of the product."
+quantity.fill(3)
+```
+
+An inline form names its fields in the same four sets as the page.
+
+```python
+line = page.inlines["lines"].forms[0]
+
+assert line.required_fields == {"product", "quantity"}
+assert line.optional_fields == {"note"}
+assert line.readonly_fields == {"stock"}
+assert line.editable_fields == {"product", "quantity", "note"}
+```
+
+`populate` fills an inline form the way it fills the page: from a dictionary, from any object
+such as an unsaved instance of the inline's model, from keywords, or from a source and keywords
+together. A mode narrows it to the required or the optional fields.
+
+```python
+line = page.inlines["lines"].forms[0]
+
+line.populate(OrderLine(product=widget, quantity=3))
+line.populate({"product": widget, "quantity": 3}, note="Fragile")
+line.populate({"product": widget, "quantity": 3, "note": "Fragile"}, PagePopulationMode.REQUIRED)
+```
+
+Saving the page saves its inlines with it, the way a user's click does: a filled or added form
+creates an object, a changed form updates its object, and a marked form deletes its object. An
+empty form the test leaves alone is skipped, as the admin skips it. A full test of an order and
+its lines:
+
+```python
+page = admin_ui.edit(order)
+lines = page.inlines["lines"]
+
+lines.forms[0].populate(quantity=3)        # change the first line
+lines.forms[1].mark_for_deletion()         # delete the second
+lines.forms[2].populate(product=gadget)    # fill the empty form
+
+result = page.save()
+
+assert result.success
+assert [(line.product, line.quantity) for line in order.lines.order_by("pk")] == [
+    (widget, 3),
+    (gadget, 1),
+]
+```
+
+A rejected page shows every inline form again as it was sent: filled and added forms with their
+values, and marked forms still marked. Nothing is saved, so the test can fix the mistake and save
+again.
+
+A rejected page shows its inlines' errors too. An inline form's `errors` read like the page's,
+without the notice: the form's own errors in `non_field`, and its fields' errors in `fields`. An
+inline's `errors` are the errors of the whole inline, such as a rule that compares its forms. An
+error in an inline shows the notice above the page, but the page's own `non_field` and `fields`
+leave it out.
+
+```python
+result = page.save()
+
+lines = result.page.inlines["lines"]
+assert result.page.errors.banner == "Please correct the errors below."
+assert lines.errors == ["An order lists each product once."]
+assert lines.forms[1].errors.fields == {"product": ["This field is required."]}
+assert lines.forms[0].errors.non_field == ["A line of more than 10 needs a note."]
+```
+
+An inline whose admin sets `classes = ["collapse"]` is drawn collapsed, and a fieldset of its
+forms can be collapsed too. The package opens them as the user would, from the outside in,
+before it fills a field, opens a related-object popup, adds a form or marks one for deletion. A
+collapsed inline still counts as offering "Add another", so `can_add` is `True` until the
+maximum.
+
+A rendered-only field shows the inline admin's own text for an empty value. The package finds the
+inline admin among the model admin's `inlines` by the prefix it posts, since it has no request to
+call `get_inlines()` with. So when `get_inlines()` returns another class for the same relation, its
+empty values are read with the text of the class in `inlines`, and a class for a relation `inlines`
+leaves out is read with the site's text. Values still read as the text shown. Only a project that
+replaces the `empty` rule sees the difference.
+
 **Teaching the package a widget.** The package reads and fills checkboxes, selects, and any
 single control named after its field. For any other widget, such as one your project draws
 itself, write a widget class and list it in your settings. From then on `value`, `fill`,
@@ -554,14 +718,18 @@ and its `fill` works on the file input next to it:
 ```python
 class ResubmitFileWidget:
     def marker(self, field):        # only a form rendered back with a cached upload
-        return f'input[type="hidden"][name="{field.name}_cache_key"]'
+        return f'input[type="hidden"][name="{field.html_name}_cache_key"]'
 
     def read(self, field):            # the cached file's name
         ...
 
     def fill(self, field, value):     # a new upload replaces the cached one
-        field.native.locator(f'input[type="file"][name="{field.name}"]').set_input_files(value)
+        field.native.locator(f'input[type="file"][name="{field.html_name}"]').set_input_files(value)
 ```
+
+`field.html_name` is the name the control posts. It's `field.name` on the page's own form, and has
+the form's prefix in front in an inline form, so a class that finds its control by it works in
+both.
 
 Here `field.native` holds the label, the file input, the "Currently" link, the cached file's name
 and the hidden input. A marker is plain CSS as the browser reads it, so Playwright's own syntax,

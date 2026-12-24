@@ -72,17 +72,17 @@ def test_a_field_knows_its_name(admin_ui, superuser):
     assert repr(page.fields["name"]) == "FormField('name')"
 
 
-def test_the_change_page_lists_the_product_fields(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_the_change_page_lists_the_product_fields(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(product)
 
     assert list(page.fields) == FIELDS
 
 
-def test_the_fields_are_listed_for_a_viewer_too(admin_ui, viewer, product):
+def test_the_fields_are_listed_for_a_viewer_too(admin_ui, product_viewer, product):
     """The admin renders every field read-only for a viewer, and lists them all the same."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -126,9 +126,9 @@ def test_an_unknown_field_is_reported_with_the_ones_there(admin_ui, superuser):
     )
 
 
-def test_a_form_that_did_not_open_has_no_fields_to_read(admin_ui, viewer):
+def test_a_form_that_did_not_open_has_no_fields_to_read(admin_ui, product_viewer):
     """`"name" in page.fields` must not pass for a user who never saw the form."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.create(Product)
 
@@ -163,7 +163,7 @@ def test_an_optional_field_reads_as_not_required(admin_ui, superuser):
     assert not page.fields["is_active"].required
 
 
-def test_requiredness_is_the_forms_word_not_the_models(admin_ui, superuser):
+def test_the_form_not_the_model_says_whether_a_field_is_required(admin_ui, superuser):
     """The model lets the release date be blank; the admin's form requires it."""
     admin_ui.login(superuser)
 
@@ -248,8 +248,8 @@ def test_every_field_is_either_readonly_or_editable(admin_ui, superuser):
     assert page.editable_fields == page.required_fields | page.optional_fields
 
 
-def test_a_viewer_reads_every_field_as_readonly(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_a_viewer_reads_every_field_as_readonly(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -271,9 +271,9 @@ def test_a_field_the_admin_locks_for_one_object_is_readonly_on_its_page_only(
     assert unlocked.readonly_fields == set()
 
 
-def test_a_viewer_has_nothing_to_fill(admin_ui, viewer, product):
+def test_a_viewer_has_nothing_to_fill(admin_ui, product_viewer, product):
     """Every field is rendered only for a viewer, so none is required and none is optional."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -283,40 +283,40 @@ def test_a_viewer_has_nothing_to_fill(admin_ui, viewer, product):
     assert page.optional_fields == set()
 
 
-def test_a_text_control_reads_as_its_text(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_a_text_control_reads_as_its_text(admin_ui, product_editor, released):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
     assert page.fields["name"].value == "Widget"
 
 
-def test_a_number_control_reads_as_its_text(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_a_number_control_reads_as_its_text(admin_ui, product_editor, released):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
     assert page.fields["price"].value == "10.00"
 
 
-def test_a_date_control_reads_as_the_text_typed_in_it(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_a_date_control_reads_as_the_text_typed_in_it(admin_ui, product_editor, released):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
     assert page.fields["released_on"].value == "2026-01-15"
 
 
-def test_a_checkbox_reads_as_a_boolean(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_a_checkbox_reads_as_a_boolean(admin_ui, product_editor, released):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
     assert page.fields["is_active"].value is True
 
 
-def test_a_select_reads_as_the_choice_made(admin_ui, editor, released, category):
-    admin_ui.login(editor)
+def test_a_select_reads_as_the_choice_made(admin_ui, product_editor, released, category):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
@@ -327,24 +327,24 @@ def test_a_select_reads_as_the_choice_made(admin_ui, editor, released, category)
     assert value.label == "Tools"
 
 
-def test_a_select_with_nothing_chosen_reads_as_the_blank_choice(admin_ui, editor, product):
-    admin_ui.login(editor)
+def test_a_select_with_nothing_chosen_reads_as_the_blank_choice(admin_ui, product_editor, product):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(product)
 
     assert page.fields["category"].value == BLANK
 
 
-def test_a_nullable_boolean_is_a_select_and_reads_as_its_choice(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_a_nullable_boolean_is_a_select_and_reads_as_its_choice(admin_ui, product_editor, released):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
     assert page.fields["featured"].value == ("unknown", "Unknown")
 
 
-def test_a_rendered_only_field_reads_as_its_text(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_a_rendered_only_field_reads_as_its_text(admin_ui, product_editor, released):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
@@ -365,10 +365,10 @@ def test_a_control_no_widget_class_recognizes_is_reported_when_read(admin_ui, su
     )
 
 
-def test_a_viewer_reads_text_fields_as_the_admin_renders_them(admin_ui, viewer, released):
+def test_a_viewer_reads_text_fields_as_the_admin_renders_them(admin_ui, product_viewer, released):
     """A viewer gets every field rendered only: a number and a date in the display
     format rather than the input format, and a category as the name it links to."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(released)
 
@@ -381,8 +381,8 @@ def test_a_viewer_reads_text_fields_as_the_admin_renders_them(admin_ui, viewer, 
     assert page.fields["price_with_tax"].value == "12.000"
 
 
-def test_a_viewer_reads_a_boolean_icon_as_a_boolean(admin_ui, viewer, released):
-    admin_ui.login(viewer)
+def test_a_viewer_reads_a_boolean_icon_as_a_boolean(admin_ui, product_viewer, released):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(released)
 
@@ -390,8 +390,8 @@ def test_a_viewer_reads_a_boolean_icon_as_a_boolean(admin_ui, viewer, released):
     assert page.fields["featured"].value is None
 
 
-def test_a_viewer_reads_an_unset_category_as_the_empty_value(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_a_viewer_reads_an_unset_category_as_the_empty_value(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -438,8 +438,8 @@ def test_a_rendered_only_field_has_a_label_too(admin_ui, superuser):
     assert page.fields["price_with_tax"].label == "Price with tax"
 
 
-def test_a_viewer_reads_the_same_labels(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_a_viewer_reads_the_same_labels(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -525,9 +525,9 @@ def test_a_field_without_help_text_reads_as_empty(admin_ui, superuser):
     assert page.fields["name"].help_text == ""
 
 
-def test_a_viewer_reads_the_same_help_texts(admin_ui, viewer, product):
+def test_a_viewer_reads_the_same_help_texts(admin_ui, product_viewer, product):
     """The admin shows a rendered-only field the help of its model field."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -566,8 +566,8 @@ def test_a_choice_is_looked_up_among_the_choices_as_a_pair(admin_ui, superuser, 
     assert (str(category.pk), "Tools") in page.fields["category"].choices
 
 
-def test_the_choice_made_is_one_of_the_choices(admin_ui, editor, released):
-    admin_ui.login(editor)
+def test_the_choice_made_is_one_of_the_choices(admin_ui, product_editor, released):
+    admin_ui.login(product_editor)
 
     page = admin_ui.edit(released)
 
@@ -584,8 +584,8 @@ def test_a_field_without_options_offers_no_choices(admin_ui, superuser):
     assert page.fields["is_active"].choices == []
 
 
-def test_a_rendered_only_field_offers_no_choices(admin_ui, viewer, released):
-    admin_ui.login(viewer)
+def test_a_rendered_only_field_offers_no_choices(admin_ui, product_viewer, released):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(released)
 
@@ -600,16 +600,18 @@ def test_a_control_no_widget_class_recognizes_offers_no_choices(admin_ui, superu
     assert page.fields["shelf"].choices == []
 
 
-def test_a_rendered_only_foreign_key_links_to_the_object(admin_ui, viewer, released, category):
-    admin_ui.login(viewer)
+def test_a_rendered_only_foreign_key_links_to_the_object(
+    admin_ui, product_viewer, released, category
+):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(released)
 
     assert page.fields["category"].links == [("Tools", admin_ui.url.edit(category))]
 
 
-def test_a_rendered_only_field_without_a_link_has_none(admin_ui, viewer, released):
-    admin_ui.login(viewer)
+def test_a_rendered_only_field_without_a_link_has_none(admin_ui, product_viewer, released):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(released)
 

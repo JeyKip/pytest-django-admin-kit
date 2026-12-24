@@ -13,7 +13,6 @@ so that reading is written once.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from enum import Enum
 from typing import Any, Dict, TypeVar
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
@@ -30,8 +29,13 @@ from ._html import class_suffix, stripped_text
 from .actions import ChangelistActions
 from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
 from .errors import ValidationErrors
-from .fields import Fields, Fieldset, FormField
+from .fields import Fields, Fieldset, _FieldCategoriesMixin, _populate
+
+# Users import the mode from this module, as they did before it moved to the fields module.
+# The "as" form tells type checkers that it is still public here.
+from .fields import PagePopulationMode as PagePopulationMode
 from .filters import ChangelistFilters
+from .inlines import Inline, Inlines
 from .messages import Messages
 from .normalize import integer
 from .rendered import text_of
@@ -45,21 +49,6 @@ _M = TypeVar("_M", bound="ModelPage")
 # What the admin answers a popup's save with: a page whose script updates the page the popup
 # was opened from and closes the popup.
 _POPUP_RESPONSE = "#django-admin-popup-response-constants"
-
-_NOTHING = object()
-"""What a source has for a field it says nothing about, which `None` cannot stand for."""
-
-
-class PagePopulationMode(str, Enum):
-    """Which of a form's fields ``FormPage.populate`` fills.
-
-    A member is its own word, so ``PagePopulationMode.REQUIRED`` and ``"required"`` are
-    the same thing to pass and the same thing to read in a failure.
-    """
-
-    REQUIRED = "required"
-    OPTIONAL = "optional"
-    ALL = "all"
 
 
 class FormAction(str, Enum):
@@ -919,7 +908,7 @@ class ChangelistPage(ModelPage):
         return self._works
 
 
-class FormPage(ModelPage):
+class FormPage(_FieldCategoriesMixin, ModelPage):
     """An admin page with the model's form on it: which fields the form shows."""
 
     _kind = "change-form"
@@ -963,34 +952,28 @@ class FormPage(ModelPage):
         ]
 
     @property
-    def required_fields(self) -> set[str]:
-        """The names of the fields the form requires."""
-        return {name for name, field in self.fields.items() if field.required}
-
-    @property
-    def optional_fields(self) -> set[str]:
-        """The names of the fields the user may fill or leave alone.
-
-        A field the user may only read is in neither set: there is nothing to fill.
+    def inlines(self) -> Inlines:
+        """The inlines the form draws under its own fields, by the prefix their formsets
+        post, in the order the admin shows them. A form without inlines has none.
         """
-        return {
-            name for name, field in self.fields.items() if field.editable and not field.required
-        }
-
-    @property
-    def readonly_fields(self) -> set[str]:
-        """The names of the fields the user may only read.
-
-        They follow what the admin renders rather than ``ModelAdmin.readonly_fields``, so
-        for a user who may only view, every field is here.
-        """
-        return {name for name, field in self.fields.items() if not field.editable}
-
-    @property
-    def editable_fields(self) -> set[str]:
-        """The names of the fields with a control to fill: the required and the optional
-        ones together."""
-        return {name for name, field in self.fields.items() if field.editable}
+        page = self._shown()
+        language = page.locator("html").get_attribute("lang") or ""
+        admin = model_admin(self._tools.urls.site, self._model)
+        inlines = Inlines()
+        # Each inline is a group the admin gives the id "<prefix>-group".
+        for element in page.locator("#content-main form div.inline-group").all():
+            prefix = (element.get_attribute("id") or "")[: -len("-group")]
+            inlines[prefix] = Inline(
+                element,
+                prefix,
+                parent_admin=admin,
+                language=language,
+                check=self._check,
+                normalizers=self._tools.normalizers,
+                widgets=self._tools.widgets,
+                page=self,
+            )
+        return inlines
 
     @property
     def errors(self) -> ValidationErrors:
@@ -1068,13 +1051,7 @@ class FormPage(ModelPage):
         the order the form shows them, and a field the user may only read is passed
         over, as is one the admin renders hidden.
         """
-        wanted = PagePopulationMode(mode)
-        for name, field in self.fields.items():
-            if not _within(wanted, field):
-                continue
-            value = values[name] if name in values else _value_of(source, name)
-            if value is not _NOTHING:
-                field.fill(value)
+        _populate(self.fields, source, mode, values)
 
     def submit(self, action: str) -> SubmissionResult:
         """Click the button that posts ``action``, and wait for the next page.
@@ -1373,35 +1350,6 @@ def _is_kind(page: Page, kind: str | None) -> bool:
     if kind is None:
         return True
     return kind in (page.locator("body").get_attribute("class") or "").split()
-
-
-def _within(mode: PagePopulationMode, field: FormField) -> bool:
-    """Whether ``mode`` covers ``field``, which must have something to fill at all."""
-    if not field.editable:
-        return False
-    if mode is PagePopulationMode.REQUIRED:
-        return field.required
-    if mode is PagePopulationMode.OPTIONAL:
-        return not field.required
-    return True
-
-
-def _value_of(source: Any, name: str) -> Any:
-    """What ``source`` holds for the field named ``name``, or ``_NOTHING``.
-
-    A dictionary is read by key and anything else by attribute, so a model instance, a
-    namespace and a project's own object are all sources, and only the form's own field
-    names are ever asked for.
-    """
-    if source is None:
-        return _NOTHING
-    if isinstance(source, Mapping):
-        return source.get(name, _NOTHING)
-    # A many-to-many field holds the related objects, which an unsaved instance has none
-    # of yet: Django refuses to look them up until it has a primary key.
-    if isinstance(source, Model) and name in {f.name for f in source._meta.many_to_many}:
-        return _NOTHING if source.pk is None else list(getattr(source, name).all())
-    return getattr(source, name, _NOTHING)
 
 
 def _own_text(item: Locator) -> str:

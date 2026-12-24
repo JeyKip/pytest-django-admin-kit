@@ -7,10 +7,13 @@ every field has whether the user may fill it or only read it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from enum import Enum
 from typing import TYPE_CHECKING, Any, Callable, Dict
 from urllib.parse import SplitResult, urlsplit
 
 from django.contrib.admin import ModelAdmin
+from django.db.models import Model
 from django.utils import translation
 from playwright.sync_api import Locator
 
@@ -20,6 +23,22 @@ from .rendered import Link, RenderedValue, text_of
 if TYPE_CHECKING:
     from .pages import ChangelistPage, CreatePage, EditPage, FormPage
     from .widgets import Widget, Widgets
+
+
+_NOTHING = object()
+"""What a source has for a field it says nothing about, which `None` cannot stand for."""
+
+
+class PagePopulationMode(str, Enum):
+    """Which of a form's fields ``FormPage.populate`` and ``InlineForm.populate`` fill.
+
+    A member is its own word, so ``PagePopulationMode.REQUIRED`` and ``"required"`` are
+    the same thing to pass and the same thing to read in a failure.
+    """
+
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    ALL = "all"
 
 
 class FieldChoice:
@@ -109,7 +128,8 @@ class FormField:
     user may only read, by what stands behind it on the page ``model_admin`` draws, and
     ``widgets`` read and fill the field's control. ``fieldset`` is the one the field is
     drawn in, opened before the field is filled when it is collapsed. ``page`` is the form
-    page the field is on, which opens the popups of its related objects.
+    page the field is on, which opens the popups of its related objects. ``html_name`` is the
+    name the field's control posts, when it is not ``name``.
     """
 
     def __init__(
@@ -124,9 +144,11 @@ class FormField:
         widgets: Widgets,
         fieldset: Fieldset | None = None,
         page: FormPage | None = None,
+        html_name: str | None = None,
     ) -> None:
         self._element = element
         self._name = name
+        self._html_name = name if html_name is None else html_name
         self._language = language
         self._check = check
         self._normalizers = normalizers
@@ -139,6 +161,13 @@ class FormField:
     def name(self) -> str:
         """The name the form knows the field by."""
         return self._name
+
+    @property
+    def html_name(self) -> str:
+        """The name the field's control posts with the form. It is the same as ``name``,
+        except in an inline form, where the admin puts the form's prefix in front of it,
+        such as ``"lines-0-quantity"``. A widget class finds the control by it."""
+        return self._html_name
 
     @property
     def native(self) -> Locator:
@@ -247,7 +276,7 @@ class FormField:
                 f"The field {self._name!r} is rendered only, so there is nothing to fill."
             )
         widget = self._widget("fill")
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         widget.fill(self, value)
 
     @property
@@ -279,7 +308,7 @@ class FormField:
         link = self._element.locator("a.add-related")
         if self._page is None or not link.count():
             raise LookupError(f"The field {self._name!r} offers no way to add a related object.")
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         return self._page._open_popup(link, CreatePage)
 
     def change_related(self) -> EditPage:
@@ -299,7 +328,7 @@ class FormField:
         # The admin's script gives the pencil a link only while an object is chosen.
         if link.get_attribute("href") is None:
             raise LookupError(f"The field {self._name!r} has no related object chosen to change.")
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         return self._page._open_popup(link, EditPage)
 
     def choose_related(self) -> ChangelistPage:
@@ -318,14 +347,14 @@ class FormField:
             raise LookupError(
                 f"The field {self._name!r} offers no way to look up a related object."
             )
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         return self._page._open_popup(link, ChangelistPage)
 
-    def _open_collapsed_fieldset(self) -> None:
-        """Open the field's fieldset when it is collapsed. The admin hides the fields of one,
-        and the browser neither fills nor clicks what the user cannot see."""
-        if self._fieldset is not None and self._fieldset.collapsed:
-            self._fieldset.open()
+    def _reveal_fields(self) -> None:
+        """Make the field visible, as the browser neither fills nor clicks what the user
+        cannot see."""
+        if self._fieldset is not None:
+            self._fieldset._reveal_fields()
 
     def _widget(self, verb: str) -> Widget:
         """The widget class that reads and fills the field. A field none of them
@@ -361,12 +390,16 @@ class FormField:
     @property
     def _rendered(self) -> RenderedValue:
         return RenderedValue(
-            self._element.locator("div.readonly"),
+            self._rendered_element,
             self._name,
             check=self._check,
             normalizers=self._normalizers,
             model_admin=self._model_admin,
         )
+
+    @property
+    def _rendered_element(self) -> Locator:
+        return self._element.locator("div.readonly")
 
     def __repr__(self) -> str:
         return f"FormField({self._name!r})"
@@ -391,8 +424,9 @@ class Fieldset:
     under a name of its own or none.
 
     The fieldset is the one at its position on the page, read each time it is used.
-    ``check`` is run before every read. The other arguments are what each of its fields
-    is built with, as ``FormField`` describes them.
+    ``check`` is run before every read. ``prefix`` is the one the admin puts in front of the
+    names its fields' controls post, as in an inline form, or ``None``. The other arguments
+    are what each of its fields is built with, as ``FormField`` describes them.
     """
 
     def __init__(
@@ -405,6 +439,7 @@ class Fieldset:
         model_admin: ModelAdmin,
         widgets: Widgets,
         page: FormPage | None = None,
+        prefix: str | None = None,
     ) -> None:
         self._element = element
         self._language = language
@@ -413,6 +448,7 @@ class Fieldset:
         self._model_admin = model_admin
         self._widgets = widgets
         self._page = page
+        self._prefix = prefix
 
     @property
     def native(self) -> Locator:
@@ -479,6 +515,7 @@ class Fieldset:
                         widgets=self._widgets,
                         fieldset=self,
                         page=self._page,
+                        html_name=None if self._prefix is None else f"{self._prefix}-{name}",
                     )
         return fields
 
@@ -516,6 +553,11 @@ class Fieldset:
         ``LookupError``."""
         self._set_collapsed(True, "closed")
 
+    def _reveal_fields(self) -> None:
+        """Open the fieldset when it is collapsed, as the user has to before using its fields."""
+        if self.collapsed:
+            self.open()
+
     def _set_collapsed(self, collapsed: bool, done: str) -> None:
         if not self.collapsible:
             name = self.name
@@ -529,6 +571,135 @@ class Fieldset:
         # The "Show" and "Hide" link the admin's script adds before Django 5.1, or the
         # summary of the `details` later versions draw.
         return self._element.locator(":scope > h2 > a.collapse-toggle, :scope > details > summary")
+
+
+class _TabularField(FormField):
+    """A field of a form in a tabular inline, whose box is a cell of the inline's table.
+
+    The admin draws the field's label and help once for the whole column, in ``header``, the
+    heading over the cell. The other arguments are the ones ``FormField`` takes.
+    """
+
+    def __init__(self, element: Locator, name: str, *, header: Locator, **arguments: Any) -> None:
+        super().__init__(element, name, **arguments)
+        self._header = header
+
+    @property
+    def help_text(self) -> str:
+        """The help the admin shows when the user points at the icon next to the column's
+        label, or ``""`` when there is none."""
+        self._check()
+        icon = self._header.locator("img.help-tooltip")
+        if icon.count() == 0:
+            return ""
+        title = icon.get_attribute("title") or ""
+        return " ".join(title.split())
+
+    @property
+    def editable(self) -> bool:
+        """Whether the field has a control to fill, rather than a value to read."""
+        self._check()
+        # The admin draws a value to read in a plain <p>, but a control can be in a <p> too,
+        # such as the input of a stored file. So the cell is searched for a control that posts
+        # under the field's name. Some controls add to that name, such as "_0" for the date of
+        # a date and time.
+        return self._element.locator(f'[name^="{self._html_name}"]').count() > 0
+
+    @property
+    def _label(self) -> Locator:
+        # The heading holds the label's text, and the admin marks a required field on it.
+        return self._header
+
+    @property
+    def _rendered_element(self) -> Locator:
+        # A cell with a value to read holds nothing else. The browser moves some markup, such
+        # as a list, out of the <p> the admin puts it in, so the whole cell is read.
+        return self._element
+
+
+class _FieldCategoriesMixin:
+    """Adds the names of a form's fields by category: required, optional, read-only and
+    editable. The page's own form and the forms of its inlines share it."""
+
+    @property
+    def fields(self) -> Fields:
+        raise NotImplementedError
+
+    @property
+    def required_fields(self) -> set[str]:
+        """The names of the fields the form requires."""
+        return {name for name, field in self.fields.items() if field.required}
+
+    @property
+    def optional_fields(self) -> set[str]:
+        """The names of the fields the user may fill or leave alone.
+
+        A field the user may only read is in neither set: there is nothing to fill.
+        """
+        return {
+            name for name, field in self.fields.items() if field.editable and not field.required
+        }
+
+    @property
+    def readonly_fields(self) -> set[str]:
+        """The names of the fields the user may only read.
+
+        They follow what the admin renders rather than the admin's own ``readonly_fields``,
+        so for a user who may only view, every field is here.
+        """
+        return {name for name, field in self.fields.items() if not field.editable}
+
+    @property
+    def editable_fields(self) -> set[str]:
+        """The names of the fields with a control to fill: the required and the optional
+        ones together."""
+        return {name for name, field in self.fields.items() if field.editable}
+
+
+def _populate(
+    fields: Fields, source: Any, mode: PagePopulationMode, values: dict[str, Any]
+) -> None:
+    """Fill ``fields`` from ``source`` and ``values``, as ``FormPage.populate`` describes it.
+
+    The page's own form and an inline form both fill their fields this way.
+    """
+    wanted = PagePopulationMode(mode)
+    for name, field in fields.items():
+        if not _should_populate(field, wanted):
+            continue
+        value = values[name] if name in values else _value_of(source, name)
+        if value is not _NOTHING:
+            field.fill(value)
+
+
+def _should_populate(field: FormField, mode: PagePopulationMode) -> bool:
+    """Whether populating a form in ``mode`` fills ``field``. A field the user may only read is
+    never filled."""
+    if not field.editable:
+        return False
+    if mode is PagePopulationMode.REQUIRED:
+        return field.required
+    if mode is PagePopulationMode.OPTIONAL:
+        return not field.required
+    return True
+
+
+def _value_of(source: Any, name: str) -> Any:
+    """What ``source`` holds for the field named ``name``, or ``_NOTHING``.
+
+    A dictionary is read by key and anything else by attribute, so a model instance, a
+    namespace and a project's own object are all sources, and only the form's own field
+    names are ever asked for.
+    """
+    if source is None:
+        return _NOTHING
+    if isinstance(source, Mapping):
+        return source.get(name, _NOTHING)
+    # A many-to-many field holds the related objects, which an unsaved instance has none
+    # of yet: Django refuses to look them up until it has a primary key.
+    if isinstance(source, Model) and name in {f.name for f in source._meta.many_to_many}:
+        return _NOTHING if source.pk is None else list(getattr(source, name).all())
+    return getattr(source, name, _NOTHING)
 
 
 def _field_names(element: Locator) -> list[str]:

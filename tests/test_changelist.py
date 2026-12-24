@@ -32,8 +32,8 @@ COLUMNS = [
 ]
 
 
-def test_a_viewer_opens_the_changelist_and_reads_the_count(admin_ui, viewer, products):
-    admin_ui.login(viewer)
+def test_a_viewer_opens_the_changelist_and_reads_the_count(admin_ui, product_viewer, products):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.list(Product)
 
@@ -79,9 +79,9 @@ def test_the_count_is_the_total_not_the_rows_on_one_page(admin_ui, superuser):
     assert page.summary == "101 products"
 
 
-def test_a_user_who_may_only_add_is_refused_in_place(admin_ui, adder):
+def test_a_user_who_may_only_add_is_refused_in_place(admin_ui, product_adder):
     """The index lists the model for this user; the changelist still refuses them."""
-    admin_ui.login(adder)
+    admin_ui.login(product_adder)
 
     page = admin_ui.list(Product)
 
@@ -122,10 +122,10 @@ def test_a_column_the_admin_computes_is_read_like_a_field(admin_ui, superuser, p
     assert not page.has_column("Price with tax")
 
 
-def test_a_user_without_actions_reads_the_same_columns(admin_ui, viewer, products):
-    """The superuser's page has the action checkbox column and the viewer's does not.
+def test_a_user_without_actions_reads_the_same_columns(admin_ui, product_viewer, products):
+    """The superuser's page has the action checkbox column and the product viewer's does not.
     Neither is a column."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.list(Product)
 
@@ -145,9 +145,9 @@ def test_an_empty_changelist_shows_no_columns(admin_ui, superuser):
     assert not page.has_column("name")
 
 
-def test_a_changelist_that_did_not_open_has_nothing_to_read(admin_ui, adder):
+def test_a_changelist_that_did_not_open_has_nothing_to_read(admin_ui, product_adder):
     """`assert page.empty` must not pass for a user who never saw the list."""
-    admin_ui.login(adder)
+    admin_ui.login(product_adder)
 
     page = admin_ui.list(Product)
 
@@ -176,9 +176,9 @@ def test_a_changelist_names_its_model(admin_ui, superuser):
     assert page.subtitle == ""
 
 
-def test_a_viewer_is_told_the_changelist_is_read_only(admin_ui, viewer):
+def test_a_viewer_is_told_the_changelist_is_read_only(admin_ui, product_viewer):
     """The title is how the admin tells the user what they may do here."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.list(Product)
 

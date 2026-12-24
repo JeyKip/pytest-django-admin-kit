@@ -26,9 +26,9 @@ def refreshed(feed):
 
 
 @pytest.fixture
-def listing(admin_ui, viewer, products):
+def listing(admin_ui, product_viewer, products):
     """The product changelist, as a user who may only view reads it."""
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
     return admin_ui.list(Product)
 
 
@@ -55,8 +55,8 @@ def test_a_bool_the_admin_renders_as_text_is_read_by_the_text_rule(listing):
     assert listing.rows[0]["is_released"].value == ("text", "False")
 
 
-def test_a_field_the_user_may_only_read_is_read_by_the_rules(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_a_field_the_user_may_only_read_is_read_by_the_rules(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 
@@ -86,8 +86,8 @@ def test_a_number_field_is_read_by_the_number_rule(listing):
     assert listing.rows[0]["price"].value == ("number", "10.00")
 
 
-def test_a_date_field_is_read_by_the_date_rule(admin_ui, viewer, released):
-    admin_ui.login(viewer)
+def test_a_date_field_is_read_by_the_date_rule(admin_ui, product_viewer, released):
+    admin_ui.login(product_viewer)
 
     row = admin_ui.list(Product).rows[0]
 
@@ -112,8 +112,10 @@ def test_a_method_drawn_as_a_boolean_icon_is_read_by_the_boolean_rule(feed_row):
     assert feed_row["refreshed"].value == ("boolean", "True")
 
 
-def test_a_field_the_user_may_only_read_is_read_by_its_fields_rule(admin_ui, viewer, released):
-    admin_ui.login(viewer)
+def test_a_field_the_user_may_only_read_is_read_by_its_fields_rule(
+    admin_ui, product_viewer, released
+):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(released)
 
@@ -164,9 +166,9 @@ def test_a_column_with_an_empty_value_of_its_own_is_read_by_the_empty_rule(
 
 
 def test_a_field_the_user_may_only_read_is_empty_by_the_model_admins_display(
-    admin_ui, viewer, product
+    admin_ui, product_viewer, product
 ):
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.edit(product)
 

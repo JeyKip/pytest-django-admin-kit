@@ -7,6 +7,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- List the inlines of a create or edit page by the prefix their formsets post with `page.inlines`, in the order the admin shows them.
+- Read an inline's forms by position with `inline.forms`, without the hidden template, each with the saved instance it stands for in `form.object`, or `None`.
+- Read how many forms an inline has and may have with `inline.total_forms`, `inline.initial_forms`, `inline.min_forms` and `inline.max_forms`.
+- Add a form to an inline through its "Add another" link with `inline.add()`, which returns the new form, and tell whether the link is there with `inline.can_add`.
+- Mark an inline form's object for deletion with `form.mark_for_deletion()`, and read whether the form has a delete box and whether it is checked with `form.can_delete` and `form.marked_for_deletion`.
+- Fill an inline form from a dictionary, an object or keywords with `form.populate()`, by the rules of `page.populate()`.
+- Read the validation errors of an inline form with `form.errors`, as a whole and by field, and the errors of a whole inline, such as a rule across its forms, with `inline.errors`.
+- Save a page's inlines with it: filled and added forms create objects, changed ones update theirs, and marked ones delete theirs. A rejected page shows every inline form again as it was sent.
+- Fill a field of a collapsed inline, add a form to one and mark one of its forms for deletion without opening it first: the package opens the inline, and a collapsed fieldset inside it, as the user would.
+- Read and fill the fields of an inline form, tabular or stacked, with `form.fields`, by name without the form's prefix, rendered-only ones through the normalization rules.
+- Get the names of an inline form's fields by what the user may do with them: `form.required_fields`, `form.optional_fields`, `form.readonly_fields` and `form.editable_fields`, as on the page.
+- Read the name a field's control posts with `field.html_name`, which has the form's prefix in front in an inline form. The built-in widget classes find their controls by it.
+
 ## [1.3.0] - 2026-11-25
 
 ### Added

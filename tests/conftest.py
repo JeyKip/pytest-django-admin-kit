@@ -42,7 +42,7 @@ def superuser(db):
 
 
 @pytest.fixture
-def viewer(db):
+def product_viewer(db):
     """May look at products and nothing else."""
     user = User.objects.create_user(username="vera", is_staff=True)
     grant(user, "view_product")
@@ -50,7 +50,7 @@ def viewer(db):
 
 
 @pytest.fixture
-def editor(db):
+def product_editor(db):
     """May look at and change products, but neither add nor delete one."""
     user = User.objects.create_user(username="eve", is_staff=True)
     grant(user, "view_product", "change_product")
@@ -58,7 +58,23 @@ def editor(db):
 
 
 @pytest.fixture
-def adder(db):
+def order_viewer(db):
+    """May look at orders, with their lines and deliveries, and nothing else."""
+    user = User.objects.create_user(username="olga", is_staff=True)
+    grant(user, "view_order", "view_orderline", "view_delivery")
+    return user
+
+
+@pytest.fixture
+def line_editor(db):
+    """May change orders and the lines they have, but not add or delete lines."""
+    user = User.objects.create_user(username="lena", is_staff=True)
+    grant(user, "change_order", "change_orderline")
+    return user
+
+
+@pytest.fixture
+def product_adder(db):
     """May add products and nothing else, which lists the model on the index without a
     link and is not enough to open its changelist."""
     user = User.objects.create_user(username="adam", is_staff=True)

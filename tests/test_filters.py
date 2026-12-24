@@ -219,8 +219,8 @@ def test_an_index_past_the_end_of_a_group_raises(admin_ui, superuser, stocked):
     assert str(failure.value) == "The field 'is_active' has 1 filter, so there is none at index 1."
 
 
-def test_a_page_that_did_not_open_has_no_filters_to_read(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_has_no_filters_to_read(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):

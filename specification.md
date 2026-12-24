@@ -12,7 +12,7 @@ It should allow developers to verify:
 * changelist columns, record counts, and row contents (done);
 * create and edit form fields, including their labels, initial values, and choices (done);
 * editable and rendered-only field values (done);
-* requiredness of create and edit form fields (done);
+* whether create and edit form fields are required (done);
 * automatic population of form fields; (done)
 * submit actions and where the admin navigates after an operation; (done)
 * validation errors displayed by Django Admin; (done)
@@ -1723,7 +1723,7 @@ and the editable fields are the required and the optional ones together. (done)
 
 # 13. Field Metadata (done)
 
-Beyond existence and requiredness, a field exposes what the admin says about it.
+Beyond whether it exists and is required, a field exposes what the admin says about it.
 
 ## 13.1 Labels (done)
 
@@ -2530,7 +2530,7 @@ assert result.page.fields["price"].value == "19.99"    # done
 
 The re-rendered form is the result's page (section 16.4), the same page object that was
 submitted, read as it is now (section 3.9). It exposes the full field API of sections 10 to 13,
-so requiredness, choices, and rendered-only state remain inspectable after a failed submission.
+so the required flag, choices, and rendered-only state remain inspectable after a failed submission.
 (done)
 
 A browser never keeps a chosen file, so a file field comes back as the admin renders it: empty
@@ -2996,7 +2996,10 @@ AdminSession
 ├── Row
 ├── Cell
 │
-├── ValidationErrors     (on a create or edit page)
+├── Inline               (one inline of a create or edit page, section 33)
+│   └── InlineForm
+├── FormErrors           (the errors of an inline form)
+├── ValidationErrors     (on a create or edit page; a FormErrors with the notice above it)
 ├── Messages             (on any page)
 │   └── Message
 │
@@ -3379,7 +3382,11 @@ these that applies wins:
 1. `empty`, when the text is what the admin shows for a value it has none of there: on a
    changelist, the display function's own `empty_value` for a method or a callable that sets
    one, else the model admin's empty value display, else the site's; on a form, the model
-   admin's, else the site's, as the admin itself resolves it;
+   admin's, else the site's, as the admin itself resolves it. In an inline it is the inline
+   admin's, found among the model admin's `inlines` by the prefix it posts. A class that
+   `get_inlines()` returns in their place for the same relation is read with the text of the one
+   it replaced, and a class for a relation `inlines` has none for with the site's, since calling
+   `get_inlines()` takes a request the package does not have;
 2. `choice`, when the field has choices, which the admin renders as their labels whatever the
    field's class;
 3. the kind for the field's class, the most specific first: `boolean` for a boolean field, `date`
@@ -3479,7 +3486,7 @@ Once registered, such a field participates in field inspection, population, and 
 any other.
 
 Most of what a field tells a test comes from the box the admin draws around it and holds for any
-widget: its name, label, requiredness, whether it is editable, and its errors. Only three things
+widget: its name, label, whether it is required or editable, and its errors. Only three things
 depend on the control inside: `value`, `fill` and `choices`. `populate` (section 14) fills
 through `fill`, and the check that a form rendered back what was submitted (section 26) reads
 through `value`, so a field whose control the package can read and fill takes part in all of
@@ -3487,7 +3494,10 @@ them.
 
 The package reads and fills controls through *widget classes*. A widget class recognizes its
 control and says how to read it, fill it and, where it has a fixed set, list its options. Every
-method takes the field, whose `native` is its box and `name` its name:
+method takes the field, whose `native` is its box, `name` its name, and `html_name` the name its
+control posts. The two names are the same except in an inline form (section 33, 1.4.0), where the
+admin puts the form's prefix in front, so a widget class finds its control by `html_name` to work
+there too:
 
 ```python
 class SwatchPickerWidget:
@@ -3536,7 +3546,7 @@ selector as the browser reads it, and the browser layer's own selector syntax is
 
 ```python
 # a file input, only in a box that also holds the upload's cache key
-f':scope:has(input[name="{field.name}_cache_key"]) input[type="file"]'
+f':scope:has(input[name="{field.html_name}_cache_key"]) input[type="file"]'
 ```
 
 A project's widget classes come first, in the order it lists them, and the package's own after
@@ -3868,23 +3878,29 @@ Relational controls:
 Reading:
 
 * the inlines of a create or edit page, tabular and stacked, addressed by the prefix their
-  formset posts, the way fields are addressed by name, in the order the admin shows them;
+  formset posts, the way fields are addressed by name, in the order the admin shows them
+  (done);
 * an inline's forms by position, without the hidden template the admin copies new forms from,
   each with the object it stands for and its fields by name, read through the field API of
-  sections 10 to 13;
-* rendered-only inline fields, read through the rules of section 28.3, links included;
-* inline shape: the number of forms, and the initial, minimum and maximum the admin declares;
-* what an inline offers: adding another form, and deleting each existing one.
+  sections 10 to 13 (done);
+* rendered-only inline fields, read through the rules of section 28.3, links included (done);
+* inline shape: the number of forms, and the initial, minimum and maximum the page shows
+  (done);
+* what an inline offers: adding another form, and deleting each existing one (done).
 
 Editing:
 
-* filling and populating an inline form, through the widget classes of section 28.5;
-* adding a form through the admin's "Add another" link, up to the maximum the admin declares;
-* marking an existing form for deletion;
+* filling and populating an inline form, through the widget classes of section 28.5 (done);
+* adding a form through the admin's "Add another" link, up to the maximum the page shows
+  (done);
+* marking an existing form for deletion (done);
+* collapsed inlines, and collapsed fieldsets in their forms, opened from the outside in before a
+  field in them is filled, a related-object popup is opened, a form is added or one is marked
+  for deletion, as the user opens them (done);
 * inline validation errors at field, form and formset level, the last being errors of the
-  whole inline such as a rule across its forms;
+  whole inline such as a rule across its forms (done);
 * submitting the parent form saves the inlines with it, and a rejected submission renders the
-  inline forms back.
+  inline forms back (done).
 
 One-to-many relationships are edited through inlines, so this release covers them.
 
@@ -3909,4 +3925,6 @@ One-to-many relationships are edited through inlines, so this release covers the
 * adding a normalization rule for a representation the package does not know, such as a model
   field class of the project's own, which then behaves like any other;
 * recognizing a widget by logic of the project's own, where a marker cannot say it, through
-  an optional method asked only of the widget classes that define it (section 28.5).
+  an optional method asked only of the widget classes that define it (section 28.5);
+* generic inlines, which point at the parent through a content type rather than a foreign key,
+  so the package can't tell the model they edit from their prefix.

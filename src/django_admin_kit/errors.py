@@ -2,6 +2,7 @@
 
 The admin shows them at three levels, and each is read on its own: the summary
 notice above the form, the errors of the form as a whole, and the errors of each field.
+A form of an inline has the last two, and its inline has errors of its own.
 """
 
 from __future__ import annotations
@@ -16,46 +17,68 @@ if TYPE_CHECKING:
     from .fields import Fields
 
 
-class ValidationErrors:
-    """The errors a form shows, read from the page each time they are asked for.
+class FormErrors:
+    """The errors of one form, as a whole and by field, read from the page each time they
+    are asked for.
+
+    ``non_field_items`` gives the items of the list the admin shows the form's own errors in,
+    and ``fields`` the form's fields. Both fail when the browser no longer shows the page the
+    form is on.
+    """
+
+    def __init__(
+        self, non_field_items: Callable[[], Locator], fields: Callable[[], Fields]
+    ) -> None:
+        self._find_non_field_errors = non_field_items
+        self._get_fields = fields
+
+    @property
+    def non_field(self) -> list[str]:
+        """The errors of the form as a whole rather than of one field, in order."""
+        return [text_of(item) for item in self._find_non_field_errors().all()]
+
+    @property
+    def fields(self) -> dict[str, list[str]]:
+        """The errors of each field that has any, by field name, in the order the admin
+        presents the fields. One field's errors are read from it: ``field.errors``."""
+        fields = self._get_fields()
+        return {name: errors for name, field in fields.items() if (errors := field.errors)}
+
+    def __bool__(self) -> bool:
+        return bool(self.non_field or self.fields)
+
+    def __repr__(self) -> str:
+        return f"FormErrors(non_field={self.non_field!r}, fields={self.fields!r})"
+
+
+class ValidationErrors(FormErrors):
+    """The errors the page's own form shows, with the notice above it.
 
     ``form`` gives the form element and ``fields`` the form's fields; both fail when the
     browser no longer shows the page the form is on.
     """
 
     def __init__(self, form: Callable[[], Locator], fields: Callable[[], Fields]) -> None:
+        # The form's own list is a direct child of the form's one div, which leaves out
+        # the lists of the inline formsets next to it.
+        super().__init__(
+            lambda: form().locator(":scope > div > ul.errorlist.nonfield > li"), fields
+        )
         self._form = form
-        self._fields = fields
 
     @property
     def banner(self) -> str:
         """The notice the admin shows above a rejected form, or ``""`` when it shows none.
 
         Its wording depends on how many errors there are, so a test that only cares that
-        the form was rejected asserts that it is there.
+        the form was rejected asserts that it is there. It shows for errors in an inline too.
+        It is not one of the ``non_field`` errors, though the admin shows those right under it.
         """
         notice = self._form().locator("p.errornote")
         return text_of(notice) if notice.count() else ""
 
-    @property
-    def non_field(self) -> list[str]:
-        """The errors of the form as a whole rather than of one field, in order.
-
-        The notice is not one of them, though the admin shows them right under it.
-        """
-        # The form's own list is a direct child of the form's one div, which leaves out
-        # the lists of the inline formsets next to it.
-        items = self._form().locator(":scope > div > ul.errorlist.nonfield > li")
-        return [text_of(item) for item in items.all()]
-
-    @property
-    def fields(self) -> dict[str, list[str]]:
-        """The errors of each field that has any, by field name, in the order the admin
-        presents the fields. One field's errors are read from it: ``field.errors``."""
-        return {name: errors for name, field in self._fields().items() if (errors := field.errors)}
-
     def __bool__(self) -> bool:
-        return bool(self.banner or self.non_field or self.fields)
+        return bool(self.banner) or super().__bool__()
 
     def __repr__(self) -> str:
         return (

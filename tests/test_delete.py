@@ -28,8 +28,8 @@ def test_the_confirmation_says_what_it_is(admin_ui, superuser, product):
     assert page.subtitle == ""
 
 
-def test_a_viewer_is_refused_in_place(admin_ui, viewer, product):
-    admin_ui.login(viewer)
+def test_a_viewer_is_refused_in_place(admin_ui, product_viewer, product):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.delete(product)
 
@@ -38,9 +38,9 @@ def test_a_viewer_is_refused_in_place(admin_ui, viewer, product):
     assert page.destination == admin_ui.url.delete(product)
 
 
-def test_an_editor_is_refused_in_place(admin_ui, editor, product):
+def test_an_editor_is_refused_in_place(admin_ui, product_editor, product):
     """Changing an object is one permission; deleting it is another."""
-    admin_ui.login(editor)
+    admin_ui.login(product_editor)
 
     page = admin_ui.delete(product)
 
@@ -49,8 +49,8 @@ def test_an_editor_is_refused_in_place(admin_ui, editor, product):
     assert page.destination == admin_ui.url.delete(product)
 
 
-def test_a_user_who_may_only_add_is_refused_in_place(admin_ui, adder, product):
-    admin_ui.login(adder)
+def test_a_user_who_may_only_add_is_refused_in_place(admin_ui, product_adder, product):
+    admin_ui.login(product_adder)
 
     page = admin_ui.delete(product)
 
@@ -95,10 +95,10 @@ def test_the_admin_may_refuse_one_object_and_allow_another(admin_ui, superuser, 
     assert page.status_code == 403
 
 
-def test_a_refused_user_is_not_told_whether_the_object_exists(admin_ui, viewer, product):
+def test_a_refused_user_is_not_told_whether_the_object_exists(admin_ui, product_viewer, product):
     """The admin checks permission before existence, so the refusal looks the same."""
     Product.objects.filter(pk=product.pk).delete()
-    admin_ui.login(viewer)
+    admin_ui.login(product_viewer)
 
     page = admin_ui.delete(product)
 

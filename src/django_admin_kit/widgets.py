@@ -87,7 +87,7 @@ class CheckboxWidget:
     """A checkbox, read and filled as a boolean."""
 
     def marker(self, field: FormField) -> str:
-        return f'input[type="checkbox"][name="{field.name}"]'
+        return f'input[type="checkbox"][name="{field.html_name}"]'
 
     def read(self, field: FormField) -> bool:
         return self._control(field).is_checked()
@@ -96,7 +96,7 @@ class CheckboxWidget:
         self._control(field).set_checked(bool(value))
 
     def _control(self, field: FormField) -> Locator:
-        return field.native.locator(f'input[type="checkbox"][name="{field.name}"]')
+        return field.native.locator(f'input[type="checkbox"][name="{field.html_name}"]')
 
 
 class AutocompleteWidget:
@@ -111,7 +111,7 @@ class AutocompleteWidget:
     """
 
     def marker(self, field: FormField) -> str:
-        return f'select.admin-autocomplete[name="{field.name}"]'
+        return f'select.admin-autocomplete[name="{field.html_name}"]'
 
     def read(self, field: FormField) -> FieldChoice | list[FieldChoice] | None:
         chosen = [
@@ -152,7 +152,7 @@ class AutocompleteWidget:
         return bool(self._control(field).evaluate("select => select.multiple"))
 
     def _control(self, field: FormField) -> Locator:
-        return field.native.locator(f'select.admin-autocomplete[name="{field.name}"]')
+        return field.native.locator(f'select.admin-autocomplete[name="{field.html_name}"]')
 
 
 class SelectWidget:
@@ -160,7 +160,7 @@ class SelectWidget:
     stands for a value."""
 
     def marker(self, field: FormField) -> str:
-        return f'select[name="{field.name}"]:not([multiple])'
+        return f'select[name="{field.html_name}"]:not([multiple])'
 
     def read(self, field: FormField) -> FieldChoice:
         option = self._control(field).locator("option:checked")
@@ -184,7 +184,7 @@ class SelectWidget:
         ]
 
     def _control(self, field: FormField) -> Locator:
-        return field.native.locator(f'select[name="{field.name}"]')
+        return field.native.locator(f'select[name="{field.html_name}"]')
 
 
 class SelectMultipleWidget:
@@ -192,7 +192,7 @@ class SelectMultipleWidget:
     with the options for a list of values, each spelled as for a select."""
 
     def marker(self, field: FormField) -> str:
-        return f'select[multiple][name="{field.name}"]:not({_FILTER_WIDGET})'
+        return f'select[multiple][name="{field.html_name}"]:not({_FILTER_WIDGET})'
 
     def read(self, field: FormField) -> list[FieldChoice]:
         return [_choice(option) for option in self._options(field, ":checked")]
@@ -212,7 +212,7 @@ class SelectMultipleWidget:
         return self._control(field).locator(f"option{state}").all()
 
     def _control(self, field: FormField) -> Locator:
-        return field.native.locator(f'select[multiple][name="{field.name}"]')
+        return field.native.locator(f'select[multiple][name="{field.html_name}"]')
 
 
 class FilteredSelectMultipleWidget:
@@ -230,7 +230,7 @@ class FilteredSelectMultipleWidget:
     def marker(self, field: FormField) -> str:
         # `filtered` once the script has drawn the lists; the other two as rendered.
         return ", ".join(
-            f'select.{kind}[name="{field.name}"]'
+            f'select.{kind}[name="{field.html_name}"]'
             for kind in ("filtered", "selectfilter", "selectfilterstacked")
         )
 
@@ -255,7 +255,7 @@ class FilteredSelectMultipleWidget:
             return
         if self._chosen(field).count():
             # The control is disabled, or does nothing, while the chosen list is empty.
-            selector = field.native.locator(f'select.filtered[name="{field.name}"]').locator(
+            selector = field.native.locator(f'select.filtered[name="{field.html_name}"]').locator(
                 "xpath=ancestor::div[contains(concat(' ', @class, ' '), ' selector ')][1]"
             )
             selector.locator(".selector-clearall").click()
@@ -271,10 +271,10 @@ class FilteredSelectMultipleWidget:
         ]
 
     def _available(self, field: FormField, which: str = "") -> Locator:
-        return field.native.locator(f'select.filtered[name="{field.name}_old"] option{which}')
+        return field.native.locator(f'select.filtered[name="{field.html_name}_old"] option{which}')
 
     def _chosen(self, field: FormField) -> Locator:
-        return field.native.locator(f'select.filtered[name="{field.name}"] option')
+        return field.native.locator(f'select.filtered[name="{field.html_name}"] option')
 
 
 class RadioWidget:
@@ -282,11 +282,11 @@ class RadioWidget:
     option that stands for a value, spelled as for a select."""
 
     def marker(self, field: FormField) -> str:
-        return f'input[type="radio"][name="{field.name}"]'
+        return f'input[type="radio"][name="{field.html_name}"]'
 
     def read(self, field: FormField) -> FieldChoice | None:
         # The browser checks none until a value is given, unlike a select.
-        checked = field.native.locator(f'input[type="radio"][name="{field.name}"]:checked')
+        checked = field.native.locator(f'input[type="radio"][name="{field.html_name}"]:checked')
         return self._choice(checked) if checked.count() else None
 
     def fill(self, field: FormField, value: Any) -> None:
@@ -306,7 +306,7 @@ class RadioWidget:
         return FieldChoice(radio.get_attribute("value") or "", text_of(label))
 
     def _inputs(self, field: FormField) -> Locator:
-        return field.native.locator(f'input[type="radio"][name="{field.name}"]')
+        return field.native.locator(f'input[type="radio"][name="{field.html_name}"]')
 
 
 class SplitDateTimeWidget:
@@ -316,7 +316,7 @@ class SplitDateTimeWidget:
     def marker(self, field: FormField) -> str:
         # The admin draws the two inputs in a `p.datetime`, which a project's own widget
         # of two inputs doesn't.
-        return f'p.datetime input[name="{field.name}_0"]'
+        return f'p.datetime input[name="{field.html_name}_0"]'
 
     def read(self, field: FormField) -> tuple[str, str]:
         return self._input(field, 0).input_value(), self._input(field, 1).input_value()
@@ -348,7 +348,7 @@ class SplitDateTimeWidget:
         )
 
     def _input(self, field: FormField, index: int) -> Locator:
-        return field.native.locator(f'input[name="{field.name}_{index}"]')
+        return field.native.locator(f'input[name="{field.html_name}_{index}"]')
 
 
 class FileWidget:
@@ -360,7 +360,7 @@ class FileWidget:
     """
 
     def marker(self, field: FormField) -> str:
-        return f'input[type="file"][name="{field.name}"]'
+        return f'input[type="file"][name="{field.html_name}"]'
 
     def read(self, field: FormField) -> FormFile | None:
         """What a submission would send: ``None`` while "Clear" is checked, or else the
@@ -447,14 +447,14 @@ class FileWidget:
             clear.check()
 
     def _input(self, field: FormField) -> Locator:
-        return field.native.locator(f'input[type="file"][name="{field.name}"]')
+        return field.native.locator(f'input[type="file"][name="{field.html_name}"]')
 
     def _stored(self, field: FormField) -> Locator:
         # The admin names a stored file after "Currently" with a link to it.
         return field.native.locator("p.file-upload > a").first
 
     def _clear(self, field: FormField) -> Locator:
-        return field.native.locator(f'input[type="checkbox"][name="{field.name}-clear"]')
+        return field.native.locator(f'input[type="checkbox"][name="{field.html_name}-clear"]')
 
 
 class RawIdWidget:
@@ -469,7 +469,7 @@ class RawIdWidget:
 
     def marker(self, field: FormField) -> str:
         return ", ".join(
-            f'input.{kind}[name="{field.name}"]'
+            f'input.{kind}[name="{field.html_name}"]'
             for kind in ("vForeignKeyRawIdAdminField", "vManyToManyRawIdAdminField")
         )
 
@@ -502,14 +502,14 @@ class RawIdWidget:
         )
 
     def _control(self, field: FormField) -> Locator:
-        return field.native.locator(f'input[name="{field.name}"]')
+        return field.native.locator(f'input[name="{field.html_name}"]')
 
 
 class TextWidget:
     """Whatever one control carries the field's name, read and filled as text."""
 
     def marker(self, field: FormField) -> str:
-        return f'[name="{field.name}"]:not({_FILTER_WIDGET})'
+        return f'[name="{field.html_name}"]:not({_FILTER_WIDGET})'
 
     def read(self, field: FormField) -> str:
         return self._control(field).input_value()
@@ -518,7 +518,7 @@ class TextWidget:
         self._control(field).fill("" if value is None else str(value))
 
     def _control(self, field: FormField) -> Locator:
-        return field.native.locator(f'[name="{field.name}"]')
+        return field.native.locator(f'[name="{field.html_name}"]')
 
 
 class Widgets:

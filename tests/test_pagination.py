@@ -116,8 +116,8 @@ def test_the_rows_are_those_of_the_page_shown(admin_ui, superuser, per_page, man
     assert [row["name"].value for row in page.rows] == ["Product 05"]
 
 
-def test_a_page_that_did_not_open_has_no_pages_to_read(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_has_no_pages_to_read(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -294,8 +294,8 @@ def test_going_to_a_page_after_the_session_ended_reports_the_refusal(
         _ = page.page_number
 
 
-def test_a_page_that_did_not_open_cannot_go_to_another_page(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_cannot_go_to_another_page(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -506,8 +506,8 @@ def test_showing_all_after_the_session_ended_reports_the_refusal(
         _ = page.shows_all
 
 
-def test_a_page_that_did_not_open_cannot_show_all(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_cannot_show_all(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):

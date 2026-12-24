@@ -20,7 +20,7 @@ COLUMN_LIST = (
 )
 # Price descending, then name, in Django's `o` parameter, which counts the columns from the
 # action checkbox for a user who has actions and from the name for one who has none.
-PRICE_THEN_NAME = {"superuser": "-3.1", "viewer": "-2.0"}
+PRICE_THEN_NAME = {"superuser": "-3.1", "product_viewer": "-2.0"}
 # The products by name, the way each sort orders them: by name descending, by price, by price
 # descending, by release date, and by when they were added, newest first.
 BY_NAME_DESCENDING = ["Washer", "Nut", "Bolt"]
@@ -90,8 +90,8 @@ def test_a_field_column_the_admin_leaves_out_of_sortable_by_cannot_be_sorted(
     assert page.sortable_columns == ["source", "refreshed_at", "refresh_time"]
 
 
-def test_a_user_without_actions_reads_the_same_sortable_columns(admin_ui, viewer, products):
-    admin_ui.login(viewer)
+def test_a_user_without_actions_reads_the_same_sortable_columns(admin_ui, product_viewer, products):
+    admin_ui.login(product_viewer)
 
     assert admin_ui.list(Product).sortable_columns == SORTABLE
 
@@ -102,8 +102,8 @@ def test_an_empty_changelist_has_no_sortable_columns(admin_ui, superuser):
     assert admin_ui.list(Product).sortable_columns == []
 
 
-def test_a_page_that_did_not_open_cannot_list_its_sortable_columns(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_cannot_list_its_sortable_columns(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -144,8 +144,8 @@ def test_a_column_says_whether_it_can_be_sorted_as_the_page_lists_it(admin_ui, s
     assert sortable == {name: name in SORTABLE for name in page.columns}
 
 
-def test_a_user_without_actions_reads_the_same_column(admin_ui, viewer, products):
-    admin_ui.login(viewer)
+def test_a_user_without_actions_reads_the_same_column(admin_ui, product_viewer, products):
+    admin_ui.login(product_viewer)
 
     column = admin_ui.list(Product).column("price")
 
@@ -176,8 +176,8 @@ def test_an_empty_changelist_has_no_column_to_return(admin_ui, superuser):
     assert str(raised.value) == "No column named 'price' here. The changelist shows no columns."
 
 
-def test_a_page_that_did_not_open_has_no_column_to_return(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_has_no_column_to_return(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -283,8 +283,8 @@ def test_an_empty_changelist_has_no_sorted_columns(admin_ui, superuser):
     assert admin_ui.list(Product).sorted_columns == []
 
 
-def test_a_page_that_did_not_open_cannot_list_its_sorted_columns(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_cannot_list_its_sorted_columns(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):
@@ -717,8 +717,8 @@ def test_a_sort_that_names_no_sortable_column_once_raises_before_any_click(
     assert page.sorted_columns == ["name"]
 
 
-def test_a_page_that_did_not_open_cannot_be_sorted(admin_ui, adder):
-    admin_ui.login(adder)
+def test_a_page_that_did_not_open_cannot_be_sorted(admin_ui, product_adder):
+    admin_ui.login(product_adder)
     page = admin_ui.list(Product)
 
     with pytest.raises(LookupError, match="The page did not open"):

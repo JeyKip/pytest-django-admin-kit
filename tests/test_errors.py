@@ -88,8 +88,8 @@ def test_errors_held_from_before_a_rejection_read_the_rejected_form(creating):
     assert errors.non_field == []
 
 
-def test_a_refused_page_has_no_errors_to_read(admin_ui, viewer):
-    admin_ui.login(viewer)
+def test_a_refused_page_has_no_errors_to_read(admin_ui, product_viewer):
+    admin_ui.login(product_viewer)
     page = admin_ui.create(Product)
 
     with pytest.raises(LookupError) as failure:

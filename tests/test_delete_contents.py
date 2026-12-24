@@ -176,8 +176,8 @@ def test_a_page_that_can_be_confirmed_has_no_blockers(deleting_product, reviewed
 
 
 @pytest.mark.parametrize("read", READERS.values(), ids=READERS.keys())
-def test_a_refused_page_has_nothing_to_read(admin_ui, viewer, product, read):
-    admin_ui.login(viewer)
+def test_a_refused_page_has_nothing_to_read(admin_ui, product_viewer, product, read):
+    admin_ui.login(product_viewer)
     page = admin_ui.delete(product)
 
     with pytest.raises(LookupError) as failure:

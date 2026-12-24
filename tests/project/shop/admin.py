@@ -4,13 +4,14 @@ from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.core.validators import RegexValidator
+from django.db.models import CharField
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from .models import Bundle, Category, Feed, Manual, Product
-from .widgets import Shelf, SwatchPicker
+from .models import Bundle, Category, Delivery, Feed, Manual, Order, OrderLine, Product
+from .widgets import ParagraphInput, Shelf, SwatchPicker
 
 # A message level between Django's warning (30) and error (40), with no tag of its own.
 REFRESHED = 35
@@ -26,7 +27,7 @@ class ProductForm(forms.ModelForm):
         fields = "__all__"
 
     # The model lets the release date be blank; the form requires it. That gives the
-    # suite a field whose requiredness only the rendered form can tell. Set here rather
+    # suite a field that only the rendered form can tell is required. Set here rather
     # than by redeclaring the field, so the admin's date widget stays. A user who may
     # only view gets a form with no fields at all, hence the check.
     def __init__(self, *args, **kwargs):
@@ -357,3 +358,228 @@ class BundleAdmin(admin.ModelAdmin):
     filter_vertical = ("sections",)
     autocomplete_fields = ("lead", "add_ons")
     raw_id_fields = ("replacement", "spares")
+
+
+class OrderLineForm(forms.ModelForm):
+    """Asks for a note on a large line, so a line form can be rejected as a whole."""
+
+    def clean(self):
+        cleaned_data = super().clean()
+        quantity = cleaned_data.get("quantity") or 0
+        if quantity > 10 and not cleaned_data.get("note"):
+            raise forms.ValidationError("A line of more than 10 needs a note.")
+        return cleaned_data
+
+
+class OrderLineFormSet(forms.BaseInlineFormSet):
+    """Lists each product once, so the lines can be rejected together."""
+
+    def clean(self):
+        super().clean()
+        products = [form.cleaned_data.get("product") for form in _kept_forms(self)]
+        products = [product for product in products if product is not None]
+        if len(products) != len(set(products)):
+            raise forms.ValidationError("An order lists each product once.")
+
+
+class DeliveryForm(forms.ModelForm):
+    """Asks for a ship date on an express delivery, so a delivery form can be rejected as a
+    whole."""
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("service") == "express" and not cleaned_data.get("shipped_on"):
+            raise forms.ValidationError("An express delivery needs a ship date.")
+        return cleaned_data
+
+
+class DeliveryFormSet(forms.BaseInlineFormSet):
+    """Sends one delivery to each address, so the deliveries can be rejected together."""
+
+    def clean(self):
+        super().clean()
+        addresses = [form.cleaned_data.get("address") for form in _kept_forms(self)]
+        addresses = [address for address in addresses if address]
+        if len(addresses) != len(set(addresses)):
+            raise forms.ValidationError("An order sends one delivery to each address.")
+
+
+class OrderLineInline(admin.TabularInline):
+    model = OrderLine
+    form = OrderLineForm
+    formset = OrderLineFormSet
+    # An order has one to three lines. The page shows one empty form more than it needs.
+    min_num = 1
+    max_num = 3
+    extra = 1
+    # A link, rendered only, next to the fields to fill. A line not saved yet has none, so it
+    # shows the site's text for an empty value.
+    readonly_fields = ("stock",)
+
+    @admin.display(description="Stock")
+    def stock(self, line):
+        if line.pk is None:
+            return self.get_empty_value_display()
+        return format_html('<a href="/stock/{}/">In stock</a>', line.product_id)
+
+
+class CollapsedOrderLineInline(OrderLineInline):
+    """The order lines in a collapsed inline. The order admin doesn't list it; tests that need a
+    collapsed tabular inline put it in place of the open one."""
+
+    classes = ("collapse",)
+
+
+class DeliveryInline(admin.StackedInline):
+    model = Delivery
+    form = DeliveryForm
+    formset = DeliveryFormSet
+    # The inline is collapsed, and so is the second fieldset of each form in it. A field in that
+    # fieldset is behind two toggles, which the user opens from the outside in.
+    classes = ("collapse",)
+    fieldsets = (
+        (None, {"fields": ("address", "shipped_on")}),
+        ("Service", {"classes": ("collapse",), "fields": ("service", "tracking", "signed_by")}),
+    )
+    # A link and a value that is always empty, both rendered only, next to the fields to fill.
+    # The empty one shows the inline's own text for an empty value.
+    readonly_fields = ("tracking", "signed_by")
+    empty_value_display = "(not yet)"
+
+    @admin.display(description="Tracking")
+    def tracking(self, delivery):
+        if delivery.pk is None:
+            return self.get_empty_value_display()
+        return format_html('<a href="/track/{}/">Track</a>', delivery.pk)
+
+    # The admin shows a method's None as "None", so the method shows the empty value itself.
+    @admin.display(description="Signed by")
+    def signed_by(self, delivery):
+        return self.get_empty_value_display()
+
+
+class ArchivedDeliveryInline(admin.StackedInline):
+    """The deliveries of a closed order, which may only be read. The order admin's
+    `get_inlines()` returns it, but its `inlines` does not list it, so the package can't find
+    it. It sets no text for an empty value, so it shows the site's, as the package expects."""
+
+    model = Delivery
+    fields = ("address", "shipped_on", "signed_by")
+    readonly_fields = fields
+    extra = 0
+
+    # The admin shows a method's None as "None", so the method shows the empty value itself.
+    @admin.display(description="Signed by")
+    def signed_by(self, delivery):
+        return self.get_empty_value_display()
+
+
+# The inlines below are not listed by any admin. A test puts one in an admin's `inlines` when
+# it needs that layout.
+class StackedLineInline(admin.StackedInline):
+    """Draws the order lines one under another, so a stacked form has a related object."""
+
+    model = OrderLine
+
+
+class CollapsedStackedLineInline(admin.StackedInline):
+    """Draws the order lines one under another in a collapsed inline, with the product in a
+    collapsed fieldset of each form, so a related object is behind two toggles."""
+
+    model = OrderLine
+    classes = ("collapse",)
+    fieldsets = (
+        (None, {"fields": ("quantity", "note")}),
+        ("Product", {"classes": ("collapse",), "fields": ("product",)}),
+    )
+
+
+class HiddenNoteLineInline(admin.TabularInline):
+    """Posts the note in a hidden input, between two fields the user sees."""
+
+    model = OrderLine
+    fields = ("product", "note", "quantity")
+    formfield_overrides = {CharField: {"widget": forms.HiddenInput}}  # noqa: RUF012
+
+
+def shelf(line):
+    return "A1"
+
+
+shelf.short_description = "Shelf number"
+
+
+class FunctionLineInline(admin.TabularInline):
+    """Shows what a function returns. The admin names the function's cell after it, but not
+    the heading of its column."""
+
+    model = OrderLine
+    fields = ("product", shelf, "quantity")
+    readonly_fields = (shelf,)
+
+
+class ParagraphLineInline(admin.TabularInline):
+    """A field to fill whose input is in a paragraph, and two values to read: one with a
+    control of its own in it, and one with markup the browser moves out of its paragraph."""
+
+    model = OrderLine
+    fields = ("note", "picker", "steps")
+    readonly_fields = ("picker", "steps")
+    formfield_overrides = {CharField: {"widget": ParagraphInput}}  # noqa: RUF012
+
+    def picker(self, line):
+        return mark_safe('Pick <input type="checkbox" name="pick">')
+
+    def steps(self, line):
+        return mark_safe("<ul><li>Pack</li> <li>Send</li></ul>")
+
+
+# Inlines of a product, one for each foreign key that points at the product: the order lines
+# through `OrderLine.product`, the bundles the product leads through `Bundle.lead`, and the
+# bundles it replaces in through `Bundle.replacement`. A bundle has two foreign keys to the
+# product, so each bundle inline sets `fk_name` to pick one. All three keys are hidden with "+",
+# so they have no name on the product's side, and the admin posts the inlines under "-1", "-2"
+# and "-3", in order. Two models are behind these empty names, so the name alone can't tell
+# which model an inline edits.
+class ProductLineInline(admin.TabularInline):
+    model = OrderLine
+
+
+class LeadBundleInline(admin.TabularInline):
+    model = Bundle
+    fk_name = "lead"
+
+
+class ReplacementBundleInline(admin.TabularInline):
+    model = Bundle
+    fk_name = "replacement"
+
+
+class AutocompleteLineInline(admin.TabularInline):
+    """Picks the product in an autocomplete box, which the admin's script has to set up in each
+    form it adds."""
+
+    model = OrderLine
+    autocomplete_fields = ("product",)
+
+
+# An order with its lines in a table and its deliveries one under another, in that order. A
+# closed order shows its deliveries through an inline its `inlines` does not list.
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    inlines = (OrderLineInline, DeliveryInline)
+
+    def get_inlines(self, request, obj):
+        if obj is not None and obj.closed:
+            return OrderLineInline, ArchivedDeliveryInline
+        return super().get_inlines(request, obj)
+
+
+def _kept_forms(formset):
+    """The forms of ``formset`` that will be saved: filled in, valid, and not marked
+    for deletion."""
+    return [
+        form
+        for form in formset.forms
+        if form.has_changed() and form.is_valid() and not form.cleaned_data.get("DELETE")
+    ]

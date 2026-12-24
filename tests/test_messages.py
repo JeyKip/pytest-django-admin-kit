@@ -146,8 +146,8 @@ def test_a_missing_object_reads_the_warning_the_index_shows_for_it(admin_ui, sup
     ]
 
 
-def test_a_page_refused_in_place_reads_no_messages(admin_ui, viewer):
-    admin_ui.login(viewer)
+def test_a_page_refused_in_place_reads_no_messages(admin_ui, product_viewer):
+    admin_ui.login(product_viewer)
 
     page = admin_ui.create(Product)
 
