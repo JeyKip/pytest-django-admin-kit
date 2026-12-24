@@ -2996,7 +2996,10 @@ AdminSession
 ├── Row
 ├── Cell
 │
-├── ValidationErrors     (on a create or edit page)
+├── Inline               (one inline of a create or edit page, section 33)
+│   └── InlineForm
+├── FormErrors           (the errors of an inline form)
+├── ValidationErrors     (on a create or edit page; a FormErrors with the notice above it)
 ├── Messages             (on any page)
 │   └── Message
 │
@@ -3881,16 +3884,19 @@ Reading:
   each with the object it stands for and its fields by name, read through the field API of
   sections 10 to 13 (done);
 * rendered-only inline fields, read through the rules of section 28.3, links included (done);
-* inline shape: the number of forms, and the initial, minimum and maximum the admin declares
+* inline shape: the number of forms, and the initial, minimum and maximum the page shows
   (done);
 * what an inline offers: adding another form, and deleting each existing one (done).
 
 Editing:
 
 * filling and populating an inline form, through the widget classes of section 28.5 (done);
-* adding a form through the admin's "Add another" link, up to the maximum the admin declares
+* adding a form through the admin's "Add another" link, up to the maximum the page shows
   (done);
 * marking an existing form for deletion (done);
+* collapsed inlines, and collapsed fieldsets in their forms, opened from the outside in before a
+  field in them is filled, a related-object popup is opened, a form is added or one is marked
+  for deletion, as the user opens them (done);
 * inline validation errors at field, form and formset level, the last being errors of the
   whole inline such as a rule across its forms (done);
 * submitting the parent form saves the inlines with it, and a rejected submission renders the
@@ -3919,4 +3925,6 @@ One-to-many relationships are edited through inlines, so this release covers the
 * adding a normalization rule for a representation the package does not know, such as a model
   field class of the project's own, which then behaves like any other;
 * recognizing a widget by logic of the project's own, where a marker cannot say it, through
-  an optional method asked only of the widget classes that define it (section 28.5).
+  an optional method asked only of the widget classes that define it (section 28.5);
+* generic inlines, which point at the parent through a content type rather than a foreign key,
+  so the package can't tell the model they edit from their prefix.

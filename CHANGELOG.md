@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Fill an inline form from a dictionary, an object or keywords with `form.populate()`, by the rules of `page.populate()`.
 - Read the validation errors of an inline form with `form.errors`, as a whole and by field, and the errors of a whole inline, such as a rule across its forms, with `inline.errors`.
 - Save a page's inlines with it: filled and added forms create objects, changed ones update theirs, and marked ones delete theirs. A rejected page shows every inline form again as it was sent.
+- Fill a field of a collapsed inline, add a form to one and mark one of its forms for deletion without opening it first: the package opens the inline, and a collapsed fieldset inside it, as the user would.
 - Read and fill the fields of an inline form, tabular or stacked, with `form.fields`, by name without the form's prefix, rendered-only ones through the normalization rules.
 - Get the names of an inline form's fields by what the user may do with them: `form.required_fields`, `form.optional_fields`, `form.readonly_fields` and `form.editable_fields`, as on the page.
 - Read the name a field's control posts with `field.html_name`, which has the form's prefix in front in an inline form. The built-in widget classes find their controls by it.

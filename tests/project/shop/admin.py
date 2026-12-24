@@ -422,10 +422,24 @@ class OrderLineInline(admin.TabularInline):
         return format_html('<a href="/stock/{}/">In stock</a>', line.product_id)
 
 
+class CollapsedOrderLineInline(OrderLineInline):
+    """The order lines in a collapsed inline. The order admin doesn't list it; tests that need a
+    collapsed tabular inline put it in place of the open one."""
+
+    classes = ("collapse",)
+
+
 class DeliveryInline(admin.StackedInline):
     model = Delivery
     form = DeliveryForm
     formset = DeliveryFormSet
+    # The inline is collapsed, and so is the second fieldset of each form in it. A field in that
+    # fieldset is behind two toggles, which the user opens from the outside in.
+    classes = ("collapse",)
+    fieldsets = (
+        (None, {"fields": ("address", "shipped_on")}),
+        ("Service", {"classes": ("collapse",), "fields": ("service", "tracking", "signed_by")}),
+    )
     # A link and a value that is always empty, both rendered only, next to the fields to fill.
     # The empty one shows the inline's own text for an empty value.
     readonly_fields = ("tracking", "signed_by")

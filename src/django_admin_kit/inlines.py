@@ -115,10 +115,12 @@ class Inline:
         model = _inline_model(self._parent_admin, self._prefix)
         admin = _inline_admin(self._parent_admin, self._prefix, model)
         tabular = self._element.get_attribute("data-inline-type") == "tabular"
+        box = self._box
         return [
             InlineForm(
                 candidates.nth(position),
                 prefix,
+                box=box,
                 model=model,
                 tabular=tabular,
                 language=self._language,
@@ -157,13 +159,18 @@ class Inline:
 
     @property
     def can_add(self) -> bool:
-        """Whether the inline shows its "Add another" link.
+        """Whether the inline offers its "Add another" link.
 
-        It shows none once it has ``max_forms`` forms, nor to a user who may not add objects to
-        it.
+        It offers none once it has ``max_forms`` forms, nor to a user who may not add objects
+        to it. A collapsed inline still offers its link, since the user can open the inline.
         """
         self._check()
-        return self._add_link.is_visible()
+        link = self._add_link
+        if link.count() == 0:
+            return False
+        # At the maximum the admin's script hides the element around the link. A collapsed
+        # inline hides the link too, so only the script's own hiding is checked.
+        return bool(link.evaluate("link => link.parentElement.style.display !== 'none'"))
 
     @property
     def errors(self) -> list[str]:
@@ -178,8 +185,9 @@ class Inline:
         # The admin shows them in a list at the top of the inline's box, the fieldset under the
         # heading. From Django 5.1 that box can fold, and then the list is in its <details>.
         # Only the box's direct children are searched, which leaves out the lists of the forms.
-        box = self._element.locator(":scope > fieldset, :scope > div > fieldset").first
-        items = box.locator(":scope > ul.errorlist > li, :scope > details > ul.errorlist > li")
+        items = self._box.native.locator(
+            ":scope > ul.errorlist > li, :scope > details > ul.errorlist > li"
+        )
         return [text_of(item) for item in items.all()]
 
     def add(self) -> InlineForm:
@@ -194,8 +202,25 @@ class Inline:
             else:
                 reason = f"It has {self.total_forms} forms, and its maximum is {maximum}."
             raise LookupError(f"The inline {self._prefix!r} offers no way to add a form. {reason}")
+        self._box._reveal_fields()
         self._add_link.click()
         return self.forms[-1]
+
+    @property
+    def _box(self) -> Fieldset:
+        # The fieldset under the inline's heading, which holds its forms. A stacked inline
+        # draws it right inside the group, a tabular one inside a wrapper. Its own fields are
+        # never read, so the parent's admin stands in for the one that draws it.
+        element = self._element.locator(":scope > fieldset, :scope > div > fieldset").first
+        return Fieldset(
+            element,
+            language=self._language,
+            check=self._check,
+            normalizers=self._normalizers,
+            model_admin=self._parent_admin,
+            widgets=self._widgets,
+            page=self._page,
+        )
 
     @property
     def _add_link(self) -> Locator:
@@ -218,10 +243,11 @@ class InlineForm(_FieldCategoriesMixin):
     """One form of an inline, the one at its position.
 
     ``element`` is the row or the box the admin draws the form in, and ``prefix`` the one its
-    controls post under, such as ``"lines-0"``. ``model`` is the model the inline edits, or
-    ``None`` when it is not known. ``tabular`` says whether the form is a row of a table, rather
-    than a box of its own. ``check`` is run before every read. The other arguments are what the
-    form's fields are built with, as ``FormField`` describes them.
+    controls post under, such as ``"lines-0"``. ``box`` is the fieldset of the inline the form
+    is in, opened before the form is changed when it is collapsed. ``model`` is the model the
+    inline edits, or ``None`` when it is not known. ``tabular`` says whether the form is a row
+    of a table, rather than a box of its own. ``check`` is run before every read. The other
+    arguments are what the form's fields are built with, as ``FormField`` describes them.
     """
 
     def __init__(
@@ -229,6 +255,7 @@ class InlineForm(_FieldCategoriesMixin):
         element: Locator,
         prefix: str,
         *,
+        box: Fieldset,
         model: type[Model] | None,
         tabular: bool,
         language: str,
@@ -240,6 +267,7 @@ class InlineForm(_FieldCategoriesMixin):
     ) -> None:
         self._element = element
         self._prefix = prefix
+        self._box = box
         self._model = model
         self._tabular = tabular
         self._language = language
@@ -333,6 +361,7 @@ class InlineForm(_FieldCategoriesMixin):
                 "object has one, when the user may delete it and the inline admin's can_delete "
                 "allows it."
             )
+        self._box._reveal_fields()
         self._delete_box.check()
 
     def _non_field_error_items(self) -> Locator:
@@ -356,7 +385,7 @@ class InlineForm(_FieldCategoriesMixin):
         # A stacked form draws its fields in fieldsets, the way the page's own form does.
         fields = Fields()
         for element in self._element.locator(":scope > fieldset.module").all():
-            fieldset = Fieldset(
+            fieldset = _StackedFormFieldset(
                 element,
                 language=self._language,
                 check=self._check,
@@ -365,6 +394,7 @@ class InlineForm(_FieldCategoriesMixin):
                 widgets=self._widgets,
                 page=self._page,
                 prefix=self._prefix,
+                inline_box=self._box,
             )
             fields.update(fieldset.fields)
         return fields
@@ -389,6 +419,7 @@ class InlineForm(_FieldCategoriesMixin):
                     model_admin=self._model_admin,
                     widgets=self._widgets,
                     page=self._page,
+                    fieldset=self._box,
                     html_name=f"{self._prefix}-{name}",
                 )
         return fields
@@ -405,6 +436,44 @@ class Inlines(Dict[str, Inline]):
             f"No inline with the prefix {key!r} here. Inlines: "
             f"{', '.join(repr(prefix) for prefix in self) or 'none'}."
         )
+
+
+class _StackedFormFieldset(Fieldset):
+    """A fieldset of a stacked inline form. The admin draws it inside the inline's box, so a
+    collapsed box is opened before the fieldset itself.
+
+    ``inline_box`` is the box of the inline the form is in. The other arguments are the ones
+    ``Fieldset`` takes.
+    """
+
+    def __init__(
+        self,
+        element: Locator,
+        *,
+        inline_box: Fieldset,
+        language: str,
+        check: Callable[[], None],
+        normalizers: Normalizers,
+        model_admin: ModelAdmin,
+        widgets: Widgets,
+        page: FormPage,
+        prefix: str,
+    ) -> None:
+        super().__init__(
+            element,
+            language=language,
+            check=check,
+            normalizers=normalizers,
+            model_admin=model_admin,
+            widgets=widgets,
+            page=page,
+            prefix=prefix,
+        )
+        self._inline_box = inline_box
+
+    def _reveal_fields(self) -> None:
+        self._inline_box._reveal_fields()
+        super()._reveal_fields()
 
 
 def _inline_model(parent_admin: ModelAdmin, prefix: str) -> type[Model] | None:

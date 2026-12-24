@@ -644,6 +644,12 @@ assert lines.forms[1].errors.fields == {"product": ["This field is required."]}
 assert lines.forms[0].errors.non_field == ["A line of more than 10 needs a note."]
 ```
 
+An inline whose admin sets `classes = ["collapse"]` is drawn collapsed, and a fieldset of its
+forms can be collapsed too. The package opens them as the user would, from the outside in,
+before it fills a field, opens a related-object popup, adds a form or marks one for deletion. A
+collapsed inline still counts as offering "Add another", so `can_add` is `True` until the
+maximum.
+
 A rendered-only field shows the inline admin's own text for an empty value. The package finds the
 inline admin among the model admin's `inlines` by the prefix it posts, since it has no request to
 call `get_inlines()` with. So when `get_inlines()` returns another class for the same relation, its

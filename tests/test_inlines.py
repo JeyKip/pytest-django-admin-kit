@@ -8,7 +8,13 @@ import pytest
 from django.contrib import admin
 
 from django_admin_kit.pages import PagePopulationMode
-from project.shop.admin import OrderAdmin, OrderLineInline, ProductAdmin
+from project.shop.admin import (
+    CollapsedOrderLineInline,
+    DeliveryInline,
+    OrderAdmin,
+    OrderLineInline,
+    ProductAdmin,
+)
 from project.shop.models import Bundle, Delivery, Order, OrderLine, Product
 
 # The order admin's inlines in its order: the lines, named on the order side, and the
@@ -72,6 +78,12 @@ class AutocompleteLineInline(admin.TabularInline):
 
     model = OrderLine
     autocomplete_fields = ("product",)
+
+
+@pytest.fixture
+def collapsed_inlines(monkeypatch):
+    """Collapses the order lines as well, so both inlines of an order are collapsed."""
+    monkeypatch.setattr(OrderAdmin, "inlines", (CollapsedOrderLineInline, DeliveryInline))
 
 
 @pytest.fixture
@@ -1163,3 +1175,63 @@ def test_a_rejected_page_keeps_a_stacked_form_marked_for_deletion(
         ("1 Main Street", None, "standard"),
         ("2 Side Street", None, "standard"),
     ]
+
+
+@pytest.mark.parametrize("prefix", PREFIXES, ids=["tabular", "stacked"])
+def test_a_collapsed_inline_offers_a_new_form(admin_ui, superuser, collapsed_inlines, prefix):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    inline = page.inlines[prefix]
+
+    assert not inline.native.locator(".add-row a").is_visible()
+    assert inline.can_add
+
+
+@pytest.mark.parametrize(
+    ("prefix", "inline_class", "empty"),
+    [("lines", CollapsedOrderLineInline, 2), ("delivery_set", DeliveryInline, 3)],
+    ids=["tabular", "stacked"],
+)
+def test_a_collapsed_inline_at_its_maximum_offers_no_new_form(
+    admin_ui, superuser, collapsed_inlines, monkeypatch, prefix, inline_class, empty
+):
+    monkeypatch.setattr(inline_class, "max_num", empty)
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+
+    assert not page.inlines[prefix].can_add
+
+
+@pytest.mark.parametrize(("prefix", "empty"), EMPTY_FORMS, ids=["tabular", "stacked"])
+def test_adding_a_form_opens_a_collapsed_inline(
+    admin_ui, superuser, collapsed_inlines, prefix, empty
+):
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    inline = page.inlines[prefix]
+
+    form = inline.add()
+
+    assert inline.total_forms == empty + 1
+    assert form.native.is_visible()
+
+
+@pytest.mark.parametrize(
+    ("prefix", "objects"),
+    [("lines", "order_lines"), ("delivery_set", "deliveries")],
+    ids=["tabular", "stacked"],
+)
+def test_marking_a_form_for_deletion_opens_a_collapsed_inline(
+    admin_ui, superuser, collapsed_inlines, order, request, prefix, objects
+):
+    request.getfixturevalue(objects)
+    admin_ui.login(superuser)
+    page = admin_ui.edit(order)
+    first, second, *_ = page.inlines[prefix].forms
+    assert not first.native.is_visible()
+
+    first.mark_for_deletion()
+
+    assert first.native.is_visible()
+    assert first.marked_for_deletion
+    assert not second.marked_for_deletion

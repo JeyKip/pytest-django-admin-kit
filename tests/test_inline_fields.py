@@ -12,7 +12,12 @@ from django.utils.safestring import mark_safe
 
 from django_admin_kit.normalize import Normalizers
 from project.shop import rules
-from project.shop.admin import OrderAdmin, OrderLineInline
+from project.shop.admin import (
+    CollapsedOrderLineInline,
+    DeliveryInline,
+    OrderAdmin,
+    OrderLineInline,
+)
 from project.shop.models import Delivery, Order, OrderLine, Product
 
 # The stacked inline of an order, which edits its deliveries.
@@ -41,12 +46,33 @@ class StackedLineInline(admin.StackedInline):
     model = OrderLine
 
 
+class CollapsedStackedLineInline(admin.StackedInline):
+    """Draws the order lines one under another in a collapsed inline, with the product in a
+    collapsed fieldset of each form, so a related object is behind two toggles."""
+
+    model = OrderLine
+    classes = ("collapse",)
+    fieldsets = (
+        (None, {"fields": ("quantity", "note")}),
+        ("Product", {"classes": ("collapse",), "fields": ("product",)}),
+    )
+
+
 class HiddenNoteLineInline(admin.TabularInline):
     """Posts the note in a hidden input, between two fields the user sees."""
 
     model = OrderLine
     fields = ("product", "note", "quantity")
     formfield_overrides = {CharField: {"widget": forms.HiddenInput}}  # noqa: RUF012
+
+
+def is_collapsed(fieldset):
+    """Whether the page shows ``fieldset`` collapsed. Before Django 5.1 the admin's script gives
+    it the class "collapsed"; later versions draw it as a ``details`` that is not open."""
+    return fieldset.evaluate(
+        "f => f.classList.contains('collapsed')"
+        " || f.querySelector(':scope > details:not([open])') !== null"
+    )
 
 
 def shelf(line):
@@ -569,3 +595,68 @@ def test_every_field_of_an_inline_form_is_readonly_for_a_user_who_may_only_view(
     assert form.required_fields == set()
     assert form.optional_fields == set()
     assert form.editable_fields == set()
+
+
+@pytest.mark.parametrize(
+    ("inline", "prefix", "name", "value"),
+    [
+        (CollapsedOrderLineInline, LINES, "note", "Gift"),
+        (DeliveryInline, DELIVERIES, "address", "3 High Street"),
+    ],
+    ids=["tabular", "stacked"],
+)
+def test_a_field_of_a_collapsed_inline_is_filled_once_the_inline_is_opened(
+    admin_ui, superuser, monkeypatch, inline, prefix, name, value
+):
+    monkeypatch.setattr(OrderAdmin, "inlines", (inline,))
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    field = page.inlines[prefix].forms[0].fields[name]
+    assert not field.native.is_visible()
+
+    field.fill(value)
+
+    assert field.native.is_visible()
+    assert field.value == value
+
+
+def test_a_field_behind_two_toggles_of_a_collapsed_stacked_inline_is_filled_once_both_open(
+    admin_ui, superuser
+):
+    """The deliveries inline is collapsed, and the service is in a collapsed fieldset of it."""
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    field = page.inlines[DELIVERIES].forms[0].fields["service"]
+    service_fieldset = field.native.locator("xpath=ancestor::fieldset[1]")
+    inline_box = field.native.locator("xpath=ancestor::fieldset[2]")
+    assert is_collapsed(inline_box)
+    assert is_collapsed(service_fieldset)
+    assert not field.native.is_visible()
+
+    field.fill("express")
+
+    assert not is_collapsed(inline_box)
+    assert not is_collapsed(service_fieldset)
+    assert field.native.is_visible()
+    assert field.value == ("express", "Express")
+
+
+@pytest.mark.parametrize(
+    "inline", [CollapsedOrderLineInline, CollapsedStackedLineInline], ids=["tabular", "stacked"]
+)
+def test_a_collapsed_inline_field_is_given_the_related_object_added_in_a_popup(
+    admin_ui, superuser, monkeypatch, inline
+):
+    """The tabular product is in a collapsed inline. The stacked one is in a collapsed fieldset
+    of a collapsed inline."""
+    monkeypatch.setattr(OrderAdmin, "inlines", (inline,))
+    admin_ui.login(superuser)
+    page = admin_ui.create(Order)
+    field = page.inlines[LINES].forms[0].fields["product"]
+    assert not field.native.is_visible()
+    popup = field.add_related()
+    popup.populate(name="Gadget", sku="SKU-2", price="5.00", released_on=datetime.date(2026, 1, 15))
+
+    assert popup.save().success
+
+    assert field.value == (str(Product.objects.get().pk), "Gadget")

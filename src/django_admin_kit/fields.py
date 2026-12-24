@@ -276,7 +276,7 @@ class FormField:
                 f"The field {self._name!r} is rendered only, so there is nothing to fill."
             )
         widget = self._widget("fill")
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         widget.fill(self, value)
 
     @property
@@ -308,7 +308,7 @@ class FormField:
         link = self._element.locator("a.add-related")
         if self._page is None or not link.count():
             raise LookupError(f"The field {self._name!r} offers no way to add a related object.")
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         return self._page._open_popup(link, CreatePage)
 
     def change_related(self) -> EditPage:
@@ -328,7 +328,7 @@ class FormField:
         # The admin's script gives the pencil a link only while an object is chosen.
         if link.get_attribute("href") is None:
             raise LookupError(f"The field {self._name!r} has no related object chosen to change.")
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         return self._page._open_popup(link, EditPage)
 
     def choose_related(self) -> ChangelistPage:
@@ -347,14 +347,14 @@ class FormField:
             raise LookupError(
                 f"The field {self._name!r} offers no way to look up a related object."
             )
-        self._open_collapsed_fieldset()
+        self._reveal_fields()
         return self._page._open_popup(link, ChangelistPage)
 
-    def _open_collapsed_fieldset(self) -> None:
-        """Open the field's fieldset when it is collapsed. The admin hides the fields of one,
-        and the browser neither fills nor clicks what the user cannot see."""
-        if self._fieldset is not None and self._fieldset.collapsed:
-            self._fieldset.open()
+    def _reveal_fields(self) -> None:
+        """Make the field visible, as the browser neither fills nor clicks what the user
+        cannot see."""
+        if self._fieldset is not None:
+            self._fieldset._reveal_fields()
 
     def _widget(self, verb: str) -> Widget:
         """The widget class that reads and fills the field. A field none of them
@@ -552,6 +552,11 @@ class Fieldset:
         when it is collapsed already; a fieldset that is not collapsible raises
         ``LookupError``."""
         self._set_collapsed(True, "closed")
+
+    def _reveal_fields(self) -> None:
+        """Open the fieldset when it is collapsed, as the user has to before using its fields."""
+        if self.collapsed:
+            self.open()
 
     def _set_collapsed(self, collapsed: bool, done: str) -> None:
         if not self.collapsible:
