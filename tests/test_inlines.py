@@ -5,15 +5,18 @@ import datetime
 
 import django
 import pytest
-from django.contrib import admin
 
 from django_admin_kit.pages import PagePopulationMode
 from project.shop.admin import (
+    AutocompleteLineInline,
     CollapsedOrderLineInline,
     DeliveryInline,
+    LeadBundleInline,
     OrderAdmin,
     OrderLineInline,
     ProductAdmin,
+    ProductLineInline,
+    ReplacementBundleInline,
 )
 from project.shop.models import Bundle, Delivery, Order, OrderLine, Product
 
@@ -49,35 +52,6 @@ MISTAKES = [
     ("lines", 1, {"quantity": 2}),
     ("delivery_set", 0, {"shipped_on": datetime.date(2026, 2, 1)}),
 ]
-
-
-# Inlines of a product, one for each foreign key that points at the product: the order lines
-# through `OrderLine.product`, the bundles the product leads through `Bundle.lead`, and the
-# bundles it replaces in through `Bundle.replacement`. A bundle has two foreign keys to the
-# product, so each bundle inline sets `fk_name` to pick one. All three keys are hidden with "+",
-# so they have no name on the product's side, and the admin posts the inlines under "-1", "-2"
-# and "-3", in order. Two models are behind these empty names, so the name alone can't tell
-# which model an inline edits.
-class ProductLineInline(admin.TabularInline):
-    model = OrderLine
-
-
-class LeadBundleInline(admin.TabularInline):
-    model = Bundle
-    fk_name = "lead"
-
-
-class ReplacementBundleInline(admin.TabularInline):
-    model = Bundle
-    fk_name = "replacement"
-
-
-class AutocompleteLineInline(admin.TabularInline):
-    """Picks the product in an autocomplete box, which the admin's script has to set up in each
-    form it adds."""
-
-    model = OrderLine
-    autocomplete_fields = ("product",)
 
 
 @pytest.fixture

@@ -1,6 +1,7 @@
 """A widget of the project's own, which the package has no widget class for."""
 
 from django import forms
+from django.utils.safestring import mark_safe
 
 
 class SwatchPicker(forms.Widget):
@@ -25,3 +26,10 @@ class Shelf(forms.MultiWidget):
 
     def decompress(self, value):
         return value or [None, None]
+
+
+class ParagraphInput(forms.TextInput):
+    """An input in a paragraph, the way the admin draws the input of a stored file."""
+
+    def render(self, name, value, attrs=None, renderer=None):
+        return mark_safe(f"<p>Currently: {super().render(name, value, attrs, renderer)}</p>")

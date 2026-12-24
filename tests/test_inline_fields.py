@@ -5,18 +5,19 @@ import datetime
 
 import django
 import pytest
-from django import forms
-from django.contrib import admin
-from django.db.models import CharField
-from django.utils.safestring import mark_safe
 
 from django_admin_kit.normalize import Normalizers
 from project.shop import rules
 from project.shop.admin import (
     CollapsedOrderLineInline,
+    CollapsedStackedLineInline,
     DeliveryInline,
+    FunctionLineInline,
+    HiddenNoteLineInline,
     OrderAdmin,
     OrderLineInline,
+    ParagraphLineInline,
+    StackedLineInline,
 )
 from project.shop.models import Delivery, Order, OrderLine, Product
 
@@ -40,32 +41,6 @@ TAGGED = Normalizers(
 )
 
 
-class StackedLineInline(admin.StackedInline):
-    """Draws the order lines one under another, so a stacked form has a related object."""
-
-    model = OrderLine
-
-
-class CollapsedStackedLineInline(admin.StackedInline):
-    """Draws the order lines one under another in a collapsed inline, with the product in a
-    collapsed fieldset of each form, so a related object is behind two toggles."""
-
-    model = OrderLine
-    classes = ("collapse",)
-    fieldsets = (
-        (None, {"fields": ("quantity", "note")}),
-        ("Product", {"classes": ("collapse",), "fields": ("product",)}),
-    )
-
-
-class HiddenNoteLineInline(admin.TabularInline):
-    """Posts the note in a hidden input, between two fields the user sees."""
-
-    model = OrderLine
-    fields = ("product", "note", "quantity")
-    formfield_overrides = {CharField: {"widget": forms.HiddenInput}}  # noqa: RUF012
-
-
 def is_collapsed(fieldset):
     """Whether the page shows ``fieldset`` collapsed. Before Django 5.1 the admin's script gives
     it the class "collapsed"; later versions draw it as a ``details`` that is not open."""
@@ -73,45 +48,6 @@ def is_collapsed(fieldset):
         "f => f.classList.contains('collapsed')"
         " || f.querySelector(':scope > details:not([open])') !== null"
     )
-
-
-def shelf(line):
-    return "A1"
-
-
-shelf.short_description = "Shelf number"
-
-
-class FunctionLineInline(admin.TabularInline):
-    """Shows what a function returns. The admin names the function's cell after it, but not
-    the heading of its column."""
-
-    model = OrderLine
-    fields = ("product", shelf, "quantity")
-    readonly_fields = (shelf,)
-
-
-class ParagraphInput(forms.TextInput):
-    """An input in a paragraph, the way the admin draws the input of a stored file."""
-
-    def render(self, name, value, attrs=None, renderer=None):
-        return mark_safe(f"<p>Currently: {super().render(name, value, attrs, renderer)}</p>")
-
-
-class ParagraphLineInline(admin.TabularInline):
-    """A field to fill whose input is in a paragraph, and two values to read: one with a
-    control of its own in it, and one with markup the browser moves out of its paragraph."""
-
-    model = OrderLine
-    fields = ("note", "picker", "steps")
-    readonly_fields = ("picker", "steps")
-    formfield_overrides = {CharField: {"widget": ParagraphInput}}  # noqa: RUF012
-
-    def picker(self, line):
-        return mark_safe('Pick <input type="checkbox" name="pick">')
-
-    def steps(self, line):
-        return mark_safe("<ul><li>Pack</li> <li>Send</li></ul>")
 
 
 @pytest.fixture
