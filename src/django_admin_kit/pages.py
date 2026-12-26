@@ -812,7 +812,7 @@ class ChangelistPage(ModelPage):
         # Django names the field on the page only from 5.0, and only in its translated verbose
         # name, so it is taken from the admin, which draws the bar for it.
         field = model_admin(self._tools.urls.site, self._model).date_hierarchy
-        return DateHierarchy(field, self._shown)
+        return DateHierarchy(field, self._shown, self._follow)
 
     @property
     def actions(self) -> ChangelistActions:

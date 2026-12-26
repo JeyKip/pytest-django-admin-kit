@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import Locator
 
 from django_admin_kit.dates import DateHierarchy
+from helpers import count_page_loads
 from project.shop.admin import FeedAdmin, ProductAdmin
 from project.shop.models import Feed, Product
 
@@ -24,6 +25,45 @@ OPENING_LEVELS = {
         [datetime.date(2026, 3, 3), datetime.date(2026, 3, 17)],
         ["March 3", "March 17"],
     ),
+}
+
+# Release dates across two years, with two days in one month, so every level lists several dates.
+SPREAD = [
+    datetime.date(2025, 11, 4),
+    datetime.date(2026, 1, 9),
+    datetime.date(2026, 3, 3),
+    datetime.date(2026, 3, 17),
+]
+
+# The levels of the bar over SPREAD, from the top down: the date clicked to reach each, the dates
+# it then lists, and how many records the changelist then shows.
+SPREAD_LEVELS = [
+    (None, ["2025", "2026"], 4),
+    ("2026", ["January 2026", "March 2026"], 3),
+    ("March 2026", ["March 3", "March 17"], 2),
+    ("March 17", ["March 17"], 1),
+]
+
+# Labels the bar over SPREAD doesn't offer to drill down to, and what refusing each says.
+REFUSED_CHOICES = {
+    "a date it doesn't list": (
+        "2024",
+        "The date hierarchy offers no date '2024' to drill down to. Choices: '2025', '2026'.",
+    ),
+    "a year as a number": (
+        2026,
+        "The date hierarchy offers no date 2026 to drill down to. Choices: '2025', '2026'.",
+    ),
+    "the link back up a level": (
+        "All dates",
+        "The date hierarchy offers no date 'All dates' to drill down to. Choices: '2025', '2026'.",
+    ),
+}
+
+# The ways to leave a changelist through its date bar, from the months of 2026.
+CLICKS = {
+    "drilling down": lambda hierarchy: hierarchy.drill_down("March 2026"),
+    "going back": lambda hierarchy: hierarchy.back(),
 }
 
 
@@ -195,3 +235,167 @@ def test_a_held_date_hierarchy_reads_the_page_again(
         page.native.reload()
 
     assert hierarchy.choices == ["2025", "2026"]
+
+
+def test_drilling_down_goes_one_level_down_and_narrows_the_rows(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    products_released_on(*SPREAD)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+    hierarchy = page.date_hierarchy
+    _, choices, count = SPREAD_LEVELS[0]
+    assert hierarchy.choices == choices
+    assert page.count == count
+
+    for choice, choices, count in SPREAD_LEVELS[1:]:
+        hierarchy.drill_down(choice)
+        assert hierarchy.choices == choices
+        assert page.count == count
+
+
+def test_drilling_down_keeps_a_search(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    products_released_on(*SPREAD)
+    Product.objects.filter(name="Product 4").update(name="Gadget")
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+    page.search("Product")
+    assert page.count == 3
+
+    page.date_hierarchy.drill_down("2026")
+
+    assert page.search_term == "Product"
+    assert page.count == 2
+
+
+def test_drilling_down_keeps_a_filter(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    products_released_on(*SPREAD)
+    Product.objects.filter(name="Product 4").update(is_active=False)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+    page.filters["is_active"].apply("Yes")
+    assert page.count == 3
+
+    page.date_hierarchy.drill_down("2026")
+
+    assert page.filters["is_active"].selected == "Yes"
+    assert page.count == 2
+
+
+@pytest.mark.parametrize(("choice", "message"), REFUSED_CHOICES.values(), ids=REFUSED_CHOICES)
+def test_a_choice_the_bar_does_not_offer_is_refused_before_anything_is_clicked(
+    admin_ui, superuser, products_released_on, release_date_hierarchy, choice, message
+):
+    products_released_on(*SPREAD)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    def drill():
+        with pytest.raises(LookupError) as raised:
+            page.date_hierarchy.drill_down(choice)
+        assert str(raised.value) == message
+
+    assert count_page_loads(page, drill) == 0
+
+
+def test_the_day_chosen_is_refused_as_it_has_no_level_under_it(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    products_released_on(*SPREAD)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+    hierarchy = page.date_hierarchy
+    for choice in ("2026", "March 2026", "March 17"):
+        hierarchy.drill_down(choice)
+
+    def drill():
+        with pytest.raises(LookupError) as raised:
+            hierarchy.drill_down("March 17")
+        assert str(raised.value) == (
+            "The date hierarchy shows 'March 17' as the day chosen, so it has no level under it "
+            "to drill down to."
+        )
+
+    assert count_page_loads(page, drill) == 0
+
+
+def test_going_back_goes_up_one_level_at_a_time(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    products_released_on(*SPREAD)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+    hierarchy = page.date_hierarchy
+    for choice, _, _ in SPREAD_LEVELS[1:]:
+        hierarchy.drill_down(choice)
+
+    for _, choices, count in reversed(SPREAD_LEVELS[:-1]):
+        hierarchy.back()
+        assert hierarchy.choices == choices
+        assert page.count == count
+
+
+def test_the_bar_can_go_back_below_its_top_level_only(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    products_released_on(*SPREAD)
+    admin_ui.login(superuser)
+    hierarchy = admin_ui.list(Product).date_hierarchy
+    assert hierarchy.can_go_back is False
+
+    hierarchy.drill_down("2026")
+
+    assert hierarchy.can_go_back is True
+
+
+def test_going_back_at_the_top_level_is_refused_before_anything_is_clicked(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    products_released_on(*SPREAD)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    def go_back():
+        with pytest.raises(LookupError) as raised:
+            page.date_hierarchy.back()
+        assert str(raised.value) == (
+            "The date hierarchy is at its top level, so there is no level to go back to."
+        )
+
+    assert count_page_loads(page, go_back) == 0
+
+
+def test_going_back_from_the_months_django_opens_at_shows_them_again(
+    admin_ui, superuser, products_released_on, release_date_hierarchy
+):
+    """With every record in one year, the link to all dates leads to the months once more."""
+    products_released_on(datetime.date(2026, 1, 9), datetime.date(2026, 3, 17))
+    admin_ui.login(superuser)
+    hierarchy = admin_ui.list(Product).date_hierarchy
+    assert hierarchy.can_go_back is True
+
+    hierarchy.back()
+
+    assert hierarchy.choices == ["January 2026", "March 2026"]
+
+
+@pytest.mark.parametrize("click", CLICKS.values(), ids=CLICKS)
+def test_a_click_after_the_session_ended_leaves_the_page_denied(
+    admin_ui, superuser, products_released_on, release_date_hierarchy, click
+):
+    products_released_on(*SPREAD)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+    hierarchy = page.date_hierarchy
+    hierarchy.drill_down("2026")
+
+    admin_ui.logout()
+    click(hierarchy)
+
+    assert page.denied
+    assert page.redirected
+    assert page.destination == admin_ui.url.login()

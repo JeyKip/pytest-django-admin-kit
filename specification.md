@@ -1304,7 +1304,7 @@ objects and leads back to the changelist, which says how many it deleted.
 
 ---
 
-## 8.8 Date hierarchy
+## 8.8 Date hierarchy (done)
 
 An admin's `date_hierarchy` draws a bar of date links over the changelist's rows, which Django
 calls date-based drill-down navigation. A changelist reads the bar, or `None` when it draws none,
@@ -1313,8 +1313,8 @@ Django's default:
 ```python
 page = admin_ui.list(Product)
 
-assert page.date_hierarchy.field == "released_on"
-assert admin_ui.list(Feed).date_hierarchy is None
+assert page.date_hierarchy.field == "released_on"    # done
+assert admin_ui.list(Feed).date_hierarchy is None   # done
 ```
 
 `field` is the field the admin's `date_hierarchy` names, such as `"order__placed_at"` across a
@@ -1326,7 +1326,7 @@ The bar shows one level at a time: the years, the months of a year, or the days 
 `choices` reads the labels of the dates at the level shown, in order, as the page shows them:
 
 ```python
-assert page.date_hierarchy.choices == ["2025", "2026"]
+assert page.date_hierarchy.choices == ["2025", "2026"]   # done
 ```
 
 Months read like `"March 2026"` and days like `"March 17"`, in the formats of the page's language.
@@ -1335,6 +1335,37 @@ record is in one year, and at the days when they are all in one month. Once a da
 the one label, drawn without a link. The link back up a level, such as "‹ All dates", is not a
 choice. A changelist without dates, empty or with every date empty, still draws the bar, and its
 `choices` is `[]`.
+
+A test drills down by clicking a date, and goes back up through the link in front of the dates.
+Each returns nothing: the page stays the same object, and the count, the rows and the bar read the
+records of the date chosen.
+
+```python
+dates = page.date_hierarchy
+
+dates.drill_down("2026")                                # done
+dates.drill_down("March 2026")                          # done
+
+assert dates.choices == ["March 3", "March 17"]         # done
+assert dates.can_go_back                                # done
+
+dates.back()                                            # done
+
+assert dates.choices == ["January 2026", "March 2026"]  # done
+```
+
+`drill_down` clicks the link the admin draws for a label, so Django decides what the click keeps:
+a search and the filters. A label the bar doesn't offer raises `LookupError` listing the choices,
+and so does the day already chosen, which has no level under it. Nothing is clicked then.
+
+`back` clicks the link back up one level, which Django calls the bar's "back": from a day to its
+month, from a month to its year, and from a year to every date. The bar offers no link that jumps to
+the top, so neither does the package, and a test calls `back` until `can_go_back` is false. At the
+top level `can_go_back` is false, and `back` raises `LookupError` without clicking. Where Django
+opened at the months, the link to all dates leads to the same months again, since Django opens
+there once more. If the admin sends the browser elsewhere, such as to the login page after the
+session ended, the page stands for where it landed (section 3.9) and reports it as `denied` or
+`redirected`.
 
 The bar is read from the page again whenever it is used. `native` is the bar itself, a `ul`
 before Django 4.2 and a `nav` from 4.2.
@@ -3943,7 +3974,7 @@ One-to-many relationships are edited through inlines, so this release covers the
 
 Date hierarchy:
 
-* the levels a changelist offers, and drilling down through them (section 8.8).
+* the levels a changelist offers, and drilling down through them (section 8.8) (done).
 
 ---
 
