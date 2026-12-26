@@ -246,6 +246,18 @@ if page.can_show_all:
     assert len(page.rows) == page.count
 ```
 
+**Drilling into a changelist by date.** An admin's `date_hierarchy` draws a bar of date links over
+the rows. `page.date_hierarchy` reads it, or is `None` without one. `choices` are the dates at the
+level shown: the years, the months of a year or the days of a month. Django opens at the deepest
+level that lists more than one date.
+
+```python
+page = admin_ui.list(Product)
+
+assert page.date_hierarchy.field == "released_on"
+assert page.date_hierarchy.choices == ["2025", "2026"]
+```
+
 **Running changelist actions.** `page.actions` lists the actions a changelist offers by name, in
 the order its action bar lists them, and each reads the label the bar shows. They're read from
 the page, so a user who may not delete isn't offered "Delete selected", and a user allowed no

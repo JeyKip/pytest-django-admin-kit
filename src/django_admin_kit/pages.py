@@ -28,6 +28,7 @@ from . import matching
 from ._html import class_suffix, stripped_text
 from .actions import ChangelistActions
 from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
+from .dates import DateHierarchy, _draws_date_hierarchy
 from .errors import ValidationErrors
 from .fields import Fields, Fieldset, _FieldCategoriesMixin, _populate
 
@@ -798,6 +799,20 @@ class ChangelistPage(ModelPage):
         # A page that did not open fails here rather than at the first use of what it hands out.
         self._shown()
         return ChangelistFilters(self._shown, self._model, self._follow)
+
+    @property
+    def date_hierarchy(self) -> DateHierarchy | None:
+        """The bar of date links over the rows, or ``None`` when the page draws none, as for an
+        admin without ``date_hierarchy``, Django's default.
+
+        The bar is read from the page again whenever it is used.
+        """
+        if not _draws_date_hierarchy(self._shown()):
+            return None
+        # Django names the field on the page only from 5.0, and only in its translated verbose
+        # name, so it is taken from the admin, which draws the bar for it.
+        field = model_admin(self._tools.urls.site, self._model).date_hierarchy
+        return DateHierarchy(field, self._shown)
 
     @property
     def actions(self) -> ChangelistActions:

@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Read and fill the fields of an inline form, tabular or stacked, with `form.fields`, by name without the form's prefix, rendered-only ones through the normalization rules.
 - Get the names of an inline form's fields by what the user may do with them: `form.required_fields`, `form.optional_fields`, `form.readonly_fields` and `form.editable_fields`, as on the page.
 - Read the name a field's control posts with `field.html_name`, which has the form's prefix in front in an inline form. The built-in widget classes find their controls by it.
+- Read a changelist's date hierarchy with `page.date_hierarchy`, `None` without one, with the field it narrows by in `field` and the dates at the level shown in `choices`.
 
 ## [1.3.0] - 2026-11-25
 

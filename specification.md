@@ -1304,6 +1304,43 @@ objects and leads back to the changelist, which says how many it deleted.
 
 ---
 
+## 8.8 Date hierarchy
+
+An admin's `date_hierarchy` draws a bar of date links over the changelist's rows, which Django
+calls date-based drill-down navigation. A changelist reads the bar, or `None` when it draws none,
+Django's default:
+
+```python
+page = admin_ui.list(Product)
+
+assert page.date_hierarchy.field == "released_on"
+assert admin_ui.list(Feed).date_hierarchy is None
+```
+
+`field` is the field the admin's `date_hierarchy` names, such as `"order__placed_at"` across a
+relation. It comes from the admin rather than the page: Django names the field on the page only
+from 5.0, and only by its translated verbose name, and a changelist without dates has no link that
+carries it.
+
+The bar shows one level at a time: the years, the months of a year, or the days of a month.
+`choices` reads the labels of the dates at the level shown, in order, as the page shows them:
+
+```python
+assert page.date_hierarchy.choices == ["2025", "2026"]
+```
+
+Months read like `"March 2026"` and days like `"March 17"`, in the formats of the page's language.
+Django opens at the deepest level that still lists more than one date: at the months when every
+record is in one year, and at the days when they are all in one month. Once a day is chosen, it is
+the one label, drawn without a link. The link back up a level, such as "‹ All dates", is not a
+choice. A changelist without dates, empty or with every date empty, still draws the bar, and its
+`choices` is `[]`.
+
+The bar is read from the page again whenever it is used. `native` is the bar itself, a `ul`
+before Django 4.2 and a `nav` from 4.2.
+
+---
+
 # 9. Changelist Row Matching (done)
 
 One of the main 1.0.0 features is concise verification of rows shown on a changelist.
@@ -3873,7 +3910,7 @@ Relational controls:
 
 ---
 
-## 1.4.0: Inlines
+## 1.4.0: Inlines and date hierarchy
 
 Reading:
 
@@ -3904,13 +3941,16 @@ Editing:
 
 One-to-many relationships are edited through inlines, so this release covers them.
 
+Date hierarchy:
+
+* the levels a changelist offers, and drilling down through them (section 8.8).
+
 ---
 
-## 1.5.0: Editable changelists and date hierarchy
+## 1.5.0: Editable changelists
 
 * `list_editable`: reading and filling the editable cells of a changelist, and saving them,
-  with their validation errors;
-* date hierarchy: the levels a changelist offers, and drilling down through them.
+  with their validation errors.
 
 ---
 
