@@ -552,7 +552,9 @@ class ChangelistPage(ModelPage):
         An empty changelist shows no table, so it has no rows either.
         """
         columns = self.columns
-        elements = self._shown().locator("#result_list tbody tr").all()
+        page = self._shown()
+        elements = page.locator("#result_list tbody tr").all()
+        language = page.locator("html").get_attribute("lang") or ""
         return [
             Row(
                 element,
@@ -562,10 +564,22 @@ class ChangelistPage(ModelPage):
                 urls=self._tools.urls,
                 check=self._check,
                 normalizers=self._tools.normalizers,
+                language=language,
+                widgets=self._tools.widgets,
                 popup=None if self._opener is None else self._page,
             )
             for index, element in enumerate(elements)
         ]
+
+    @property
+    def editable_columns(self) -> list[str]:
+        """The names of the columns whose cells the user can edit in place, in the order shown:
+        the ones ``list_editable`` names, as the page draws them. ``[]`` for a changelist
+        without ``list_editable``, Django's default, and for an empty one, which shows no
+        table."""
+        rows = self.rows
+        form = rows[0].form if rows else None
+        return [] if form is None else list(form.fields)
 
     def contains(self, pattern: Any) -> bool:
         """Whether some row matches ``pattern``, a cell pattern per column in order,

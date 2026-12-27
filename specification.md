@@ -1370,6 +1370,35 @@ session ended, the page stands for where it landed (section 3.9) and reports it 
 The bar is read from the page again whenever it is used. `native` is the bar itself, a `ul`
 before Django 4.2 and a `nav` from 4.2.
 
+## 8.9 Editable changelists
+
+A changelist whose admin sets `list_editable` draws a control in each of those cells, so the user
+edits the records in place. `page.editable_columns` names the columns, in the order shown, and
+each row's `form` holds the row's editable cells by column name:
+
+```python
+page = admin_ui.list(Product)
+
+assert page.editable_columns == ["price", "is_active"]   # done
+
+form = page.rows[0].form
+assert form.fields["price"].value == "10.00"            # done
+assert form.fields["is_active"].value is True           # done
+```
+
+Both follow what the page draws rather than `list_editable`. A changelist without editable cells,
+Django's default, has no editable columns, and its rows' `form` is `None`. So does a changelist
+for a user who may only view, since Django draws the controls only for a user who may change the
+records, and an empty one, which shows no table. (done)
+
+A cell's field is a `ChangelistField`, a `ControlField` (section 10) read through the widget
+classes of section 28.5 as a form's fields are. Its `name` is the column's, its `label` the
+column's header, and its `html_name` is `form-<row>-<column>`, the name Django's formset posts it
+with. It has no `required` and no `help_text`, since the changelist shows neither: Django marks no
+column as required and draws no help, and only a rejected save shows that a cell needed a value.
+`form.fields` is a `RowFields`, a plain dict like `page.fields`, and asking it for a column that
+isn't editable raises `KeyError` listing the ones that are. (done)
+
 ---
 
 # 9. Changelist Row Matching (done)
@@ -3068,6 +3097,8 @@ AdminSession
 │   └── FormFile
 ├── actions              (a set of action names, section 16.1)
 ├── Row
+│   └── RowForm          (a row's editable cells, section 8.9)
+│       └── ChangelistField
 ├── Cell
 │
 ├── Inline               (one inline of a create or edit page, section 33)

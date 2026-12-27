@@ -321,6 +321,21 @@ assert confirmation.deletion_counts == {"Products": 3}
 assert confirmation.confirm_deleting().redirected_to_list(Product)
 ```
 
+**Editing a changelist in place.** A changelist whose admin sets `list_editable` draws a control
+in those cells. `page.editable_columns` names them, and `row.form.fields` holds a row's editable
+cells by column name, read through the same widget classes as a form's fields. A changelist
+without editable cells, or seen by a user who may only view, has none, and `row.form` is `None`.
+
+```python
+page = admin_ui.list(Product)
+
+assert page.editable_columns == ["price", "is_active"]
+assert page.rows[0].form.fields["price"].value == "10.00"
+```
+
+The changelist shows no help and doesn't mark the required columns, so a cell's field has no
+`required` or `help_text`.
+
 **Reading form fields.** The create and edit pages list their fields by name, in the order the
 admin presents them, whether the user may fill them or only read them. A field the admin renders
 hidden is not shown, so it is not listed. Whether a field is required is read the way the user

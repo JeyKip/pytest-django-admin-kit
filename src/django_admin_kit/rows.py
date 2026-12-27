@@ -7,7 +7,7 @@ shown over it, and a row by its position. A cell is a rendered value, as the
 
 from __future__ import annotations
 
-from typing import Any, Callable, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Dict, Iterator
 
 from django.contrib.admin import ModelAdmin
 from django.contrib.admin.utils import unquote
@@ -16,9 +16,13 @@ from django.urls import Resolver404, resolve
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import Locator, Page
 
+from .fields import ControlField
 from .normalize import Normalizers
 from .rendered import RenderedValue, display_text
 from .urls import AdminUrls, model_admin
+
+if TYPE_CHECKING:
+    from .widgets import Widgets
 
 # What selecting a row says on a changelist without an action bar, which has no checkboxes.
 NO_ACTIONS = "The changelist offers no actions, so its rows can't be selected."
@@ -72,6 +76,8 @@ class Row:
     The columns are the ones the changelist had when the row was read. A project whose
     ``list_display`` changes with the query string reads its rows again after filtering.
     ``popup`` is the popup the changelist is in, when a field opened it to choose a row from.
+    ``language`` is the one the page was rendered in, and ``widgets`` read the controls of
+    the row's editable cells.
     """
 
     def __init__(
@@ -84,6 +90,8 @@ class Row:
         urls: AdminUrls,
         check: Callable[[], None],
         normalizers: Normalizers,
+        language: str,
+        widgets: Widgets,
         popup: Page | None = None,
     ) -> None:
         self._element = element
@@ -93,6 +101,8 @@ class Row:
         self._urls = urls
         self._check = check
         self._normalizers = normalizers
+        self._language = language
+        self._widgets = widgets
         self._popup = popup
 
     @property
@@ -129,6 +139,33 @@ class Row:
                 ):
                     return self._model._default_manager.get(pk=unquote(match.kwargs["object_id"]))
         return None
+
+    @property
+    def form(self) -> RowForm | None:
+        """The form of the row's editable cells, or ``None`` for a row without any, as on a
+        changelist without ``list_editable``, Django's default.
+
+        The cells are the ones the page draws a control in, so this follows what the admin
+        renders rather than its ``list_editable``: a popup, for one, draws none.
+        """
+        admin = model_admin(self._urls.site, self._model)
+        fields = RowFields()
+        for cell, column in zip(self._cell_elements(), self._columns):
+            html_name = f"form-{self._index}-{column}"
+            if not _has_control(cell, html_name):
+                continue
+            fields[column] = ChangelistField(
+                cell,
+                column,
+                header=self._header(column),
+                language=self._language,
+                check=self._check,
+                normalizers=self._normalizers,
+                model_admin=admin,
+                widgets=self._widgets,
+                html_name=html_name,
+            )
+        return RowForm(fields) if fields else None
 
     @property
     def selected(self) -> bool:
@@ -208,12 +245,6 @@ class Row:
 
     @property
     def _cells(self) -> list[Cell]:
-        self._check()
-        # The row's own cells line up with the columns by position once the
-        # checkbox Django adds for actions is skipped, as the headers skip its
-        # header cell.
-        cells = self._element.locator(":scope > th, :scope > td").all()
-        cells = [cell for cell in cells if "action-checkbox" not in _classes(cell)]
         admin = model_admin(self._urls.site, self._model)
         return [
             Cell(
@@ -223,8 +254,85 @@ class Row:
                 normalizers=self._normalizers,
                 model_admin=admin,
             )
-            for cell, column in zip(cells, self._columns)
+            for cell, column in zip(self._cell_elements(), self._columns)
         ]
+
+    def _cell_elements(self) -> list[Locator]:
+        self._check()
+        # The row's own cells line up with the columns by position once the
+        # checkbox Django adds for actions is skipped, as the headers skip its
+        # header cell.
+        cells = self._element.locator(":scope > th, :scope > td").all()
+        return [cell for cell in cells if "action-checkbox" not in _classes(cell)]
+
+    def _header(self, column: str) -> Locator:
+        """The heading over ``column``, in the table the row is in."""
+        table = self._element.locator("xpath=ancestor::table[1]")
+        return table.locator(f"thead th.column-{column}")
+
+
+class RowForm:
+    """The form of a changelist row's editable cells, the ones ``list_editable`` names.
+
+    ``fields`` are the cells' fields by column name.
+    """
+
+    def __init__(self, fields: RowFields) -> None:
+        self._fields = fields
+
+    @property
+    def fields(self) -> RowFields:
+        """The row's editable cells as fields, by column name, in the order of the columns.
+
+        Asking for a column that isn't editable raises ``KeyError`` listing the ones that are.
+        """
+        return self._fields
+
+    def __repr__(self) -> str:
+        return f"RowForm({list(self._fields)!r})"
+
+
+class ChangelistField(ControlField):
+    """An editable cell of a changelist row, read through the widget classes as a form's
+    fields are.
+
+    It has no ``required`` and no ``help_text``, since the changelist shows neither: Django
+    marks no column as required, and only a rejected save shows that a cell needed a value.
+    Its label is the text of ``header``, the heading over its column, and it posts as
+    ``form-<row>-<column>``. The other arguments are the ones ``ControlField`` takes.
+    """
+
+    def __init__(self, element: Locator, name: str, *, header: Locator, **arguments: Any) -> None:
+        super().__init__(element, name, **arguments)
+        self._header = header
+
+    @property
+    def _label(self) -> Locator:
+        # The heading also holds the sorting controls, so only its text is the label.
+        return self._header.locator("div.text")
+
+    def __repr__(self) -> str:
+        return f"ChangelistField({self._name!r})"
+
+
+class RowFields(Dict[str, ChangelistField]):
+    """The editable cells of a changelist row as fields, by column name, in the order of the
+    columns.
+
+    A plain dict, like ``Fields``. Only a miss says more than a bare ``KeyError`` would.
+    """
+
+    def __missing__(self, key: str) -> ChangelistField:
+        raise KeyError(
+            f"The row has no editable column named {key!r}. Editable columns: "
+            f"{', '.join(repr(name) for name in self)}."
+        )
+
+
+def _has_control(cell: Locator, html_name: str) -> bool:
+    """Whether ``cell`` holds a control that posts as ``html_name``. Some controls add to the
+    name, such as ``_0`` for the date of a date and time."""
+    return cell.locator(f'[name="{html_name}"], [name^="{html_name}_"]').count() > 0
 
 
 def _classes(element: Locator) -> list[str]:
