@@ -22,7 +22,7 @@ from .fields import FieldChoice, FormFile
 from .rendered import text_of
 
 if TYPE_CHECKING:
-    from .fields import FormField
+    from .fields import ControlField
 
 # The multiple select the admin draws for `filter_horizontal` and `filter_vertical`: classed
 # `selectfilter` or `selectfilterstacked` as rendered, and `filtered` once its script has
@@ -76,26 +76,26 @@ _CHOOSE_AUTOCOMPLETE_OPTIONS = """(select, chosen) => {
 class Widget(Protocol):
     """What the package asks of a widget class. ``choices(field)`` is optional."""
 
-    def marker(self, field: FormField) -> str: ...
+    def marker(self, field: ControlField) -> str: ...
 
-    def read(self, field: FormField) -> Any: ...
+    def read(self, field: ControlField) -> Any: ...
 
-    def fill(self, field: FormField, value: Any) -> None: ...
+    def fill(self, field: ControlField, value: Any) -> None: ...
 
 
 class CheckboxWidget:
     """A checkbox, read and filled as a boolean."""
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return f'input[type="checkbox"][name="{field.html_name}"]'
 
-    def read(self, field: FormField) -> bool:
+    def read(self, field: ControlField) -> bool:
         return self._control(field).is_checked()
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         self._control(field).set_checked(bool(value))
 
-    def _control(self, field: FormField) -> Locator:
+    def _control(self, field: ControlField) -> Locator:
         return field.native.locator(f'input[type="checkbox"][name="{field.html_name}"]')
 
 
@@ -110,10 +110,10 @@ class AutocompleteWidget:
     documents.
     """
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return f'select.admin-autocomplete[name="{field.html_name}"]'
 
-    def read(self, field: FormField) -> FieldChoice | list[FieldChoice] | None:
+    def read(self, field: ControlField) -> FieldChoice | list[FieldChoice] | None:
         chosen = [
             _choice(option) for option in self._control(field).locator("option:checked").all()
         ]
@@ -123,7 +123,7 @@ class AutocompleteWidget:
         # radio buttons with none checked do.
         return chosen[0] if chosen else None
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         """Chooses the option for ``value``, written as for a select, or for a many-to-many
         field exactly the options for a list of values, in the order given. ``None`` empties
         the box: it picks the blank option of an optional one, and clears a many-to-many one.
@@ -140,7 +140,7 @@ class AutocompleteWidget:
             _CHOOSE_AUTOCOMPLETE_OPTIONS, [[option.value, option.label] for option in wanted]
         )
 
-    def choices(self, field: FormField) -> list[FieldChoice]:
+    def choices(self, field: ControlField) -> list[FieldChoice]:
         """Every option the admin's autocomplete view offers for an empty search, in its
         order, after the blank option Django draws in an optional box."""
         control = self._control(field)
@@ -148,10 +148,10 @@ class AutocompleteWidget:
         offered = control.evaluate(_AUTOCOMPLETE_OPTIONS)
         return [*blank, *(FieldChoice(value, label) for value, label in offered)]
 
-    def _multiple(self, field: FormField) -> bool:
+    def _multiple(self, field: ControlField) -> bool:
         return bool(self._control(field).evaluate("select => select.multiple"))
 
-    def _control(self, field: FormField) -> Locator:
+    def _control(self, field: ControlField) -> Locator:
         return field.native.locator(f'select.admin-autocomplete[name="{field.html_name}"]')
 
 
@@ -159,14 +159,14 @@ class SelectWidget:
     """A select, read as the ``FieldChoice`` chosen and filled with the option that
     stands for a value."""
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return f'select[name="{field.html_name}"]:not([multiple])'
 
-    def read(self, field: FormField) -> FieldChoice:
+    def read(self, field: ControlField) -> FieldChoice:
         option = self._control(field).locator("option:checked")
         return FieldChoice(option.get_attribute("value") or "", text_of(option))
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         option = _option_for(field, self.choices(field), value)
         # An option is asked for by its value, except the blank one, whose value is the
         # empty string: the browser layer reads that as "select nothing" on the versions
@@ -176,14 +176,14 @@ class SelectWidget:
         else:
             self._control(field).select_option(label=option.label)
 
-    def choices(self, field: FormField) -> list[FieldChoice]:
+    def choices(self, field: ControlField) -> list[FieldChoice]:
         """The options the select offers, in order, the blank one included."""
         return [
             FieldChoice(option.get_attribute("value") or "", text_of(option))
             for option in self._control(field).locator("option").all()
         ]
 
-    def _control(self, field: FormField) -> Locator:
+    def _control(self, field: ControlField) -> Locator:
         return field.native.locator(f'select[name="{field.html_name}"]')
 
 
@@ -191,27 +191,27 @@ class SelectMultipleWidget:
     """A select with ``multiple``, read as the list of ``FieldChoice``s chosen and filled
     with the options for a list of values, each spelled as for a select."""
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return f'select[multiple][name="{field.html_name}"]:not({_FILTER_WIDGET})'
 
-    def read(self, field: FormField) -> list[FieldChoice]:
+    def read(self, field: ControlField) -> list[FieldChoice]:
         return [_choice(option) for option in self._options(field, ":checked")]
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         """Chooses exactly the options for ``value``, a list or another iterable of values,
         and clears the choice for ``None``."""
         choices = self.choices(field)
         options = [_option_for(field, choices, item) for item in _values(field, value)]
         self._control(field).select_option(value=[option.value for option in options])
 
-    def choices(self, field: FormField) -> list[FieldChoice]:
+    def choices(self, field: ControlField) -> list[FieldChoice]:
         """The options the select offers, in order."""
         return [_choice(option) for option in self._options(field)]
 
-    def _options(self, field: FormField, state: str = "") -> list[Locator]:
+    def _options(self, field: ControlField, state: str = "") -> list[Locator]:
         return self._control(field).locator(f"option{state}").all()
 
-    def _control(self, field: FormField) -> Locator:
+    def _control(self, field: ControlField) -> Locator:
         return field.native.locator(f'select[multiple][name="{field.html_name}"]')
 
 
@@ -227,17 +227,17 @@ class FilteredSelectMultipleWidget:
     in is kept nowhere on the page.
     """
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         # `filtered` once the script has drawn the lists; the other two as rendered.
         return ", ".join(
             f'select.{kind}[name="{field.html_name}"]'
             for kind in ("filtered", "selectfilter", "selectfilterstacked")
         )
 
-    def read(self, field: FormField) -> list[FieldChoice]:
+    def read(self, field: ControlField) -> list[FieldChoice]:
         return [_choice(option) for option in self._chosen(field).all()]
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         """Chooses exactly the options for ``value``, a list or another iterable of values,
         in the order given, and clears the choice for ``None``.
 
@@ -262,7 +262,7 @@ class FilteredSelectMultipleWidget:
         for option in wanted:
             _move(self._available(field, f"[value={_css_string(option.value)}]"))
 
-    def choices(self, field: FormField) -> list[FieldChoice]:
+    def choices(self, field: ControlField) -> list[FieldChoice]:
         """The options of both lists: the available ones, then the chosen ones, as shown."""
         return [
             _choice(option)
@@ -270,10 +270,10 @@ class FilteredSelectMultipleWidget:
             for option in options.all()
         ]
 
-    def _available(self, field: FormField, which: str = "") -> Locator:
+    def _available(self, field: ControlField, which: str = "") -> Locator:
         return field.native.locator(f'select.filtered[name="{field.html_name}_old"] option{which}')
 
-    def _chosen(self, field: FormField) -> Locator:
+    def _chosen(self, field: ControlField) -> Locator:
         return field.native.locator(f'select.filtered[name="{field.html_name}"] option')
 
 
@@ -281,22 +281,22 @@ class RadioWidget:
     """Radio buttons, read as the ``FieldChoice`` checked and filled by checking the
     option that stands for a value, spelled as for a select."""
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return f'input[type="radio"][name="{field.html_name}"]'
 
-    def read(self, field: FormField) -> FieldChoice | None:
+    def read(self, field: ControlField) -> FieldChoice | None:
         # The browser checks none until a value is given, unlike a select.
         checked = field.native.locator(f'input[type="radio"][name="{field.html_name}"]:checked')
         return self._choice(checked) if checked.count() else None
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         option = _option_for(field, self.choices(field), value)
         for radio in self._inputs(field).all():
             if (radio.get_attribute("value") or "") == option.value:
                 radio.check()
                 return
 
-    def choices(self, field: FormField) -> list[FieldChoice]:
+    def choices(self, field: ControlField) -> list[FieldChoice]:
         """The options the radio buttons offer, in order, the blank one included."""
         return [self._choice(radio) for radio in self._inputs(field).all()]
 
@@ -305,7 +305,7 @@ class RadioWidget:
         label = radio.locator("xpath=ancestor::label[1]")
         return FieldChoice(radio.get_attribute("value") or "", text_of(label))
 
-    def _inputs(self, field: FormField) -> Locator:
+    def _inputs(self, field: ControlField) -> Locator:
         return field.native.locator(f'input[type="radio"][name="{field.html_name}"]')
 
 
@@ -313,20 +313,20 @@ class SplitDateTimeWidget:
     """The admin's date and time inputs of one date-time, read as the pair of texts they
     hold and filled from a ``datetime``, a ``(date, time)`` pair or ``None``."""
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         # The admin draws the two inputs in a `p.datetime`, which a project's own widget
         # of two inputs doesn't.
         return f'p.datetime input[name="{field.html_name}_0"]'
 
-    def read(self, field: FormField) -> tuple[str, str]:
+    def read(self, field: ControlField) -> tuple[str, str]:
         return self._input(field, 0).input_value(), self._input(field, 1).input_value()
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         date, time = self._texts(field, value)
         self._input(field, 0).fill(date)
         self._input(field, 1).fill(time)
 
-    def _texts(self, field: FormField, value: Any) -> tuple[str, str]:
+    def _texts(self, field: ControlField, value: Any) -> tuple[str, str]:
         """The date and the time to type for ``value``. Dates and times are typed in ISO
         format, which the admin accepts in any locale."""
         if value is None:
@@ -347,7 +347,7 @@ class SplitDateTimeWidget:
             f"not {value!r}. Each half of the pair is a date or time, text, or None."
         )
 
-    def _input(self, field: FormField, index: int) -> Locator:
+    def _input(self, field: ControlField, index: int) -> Locator:
         return field.native.locator(f'input[name="{field.html_name}_{index}"]')
 
 
@@ -359,10 +359,10 @@ class FileWidget:
     draws for a stored file, and a plain file input of a project's own.
     """
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return f'input[type="file"][name="{field.html_name}"]'
 
-    def read(self, field: FormField) -> FormFile | None:
+    def read(self, field: ControlField) -> FormFile | None:
         """What a submission would send: ``None`` while "Clear" is checked, or else the
         file chosen in the input, or else the stored one the admin shows, or else ``None``.
         """
@@ -381,7 +381,7 @@ class FileWidget:
             return FormFile(text_of(stored), stored.get_attribute("href") or "")
         return None
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         """Chooses the file at ``value``, a path as text or a path object, or uploads the
         content of a Django ``File``, such as the ``FieldFile`` a model instance holds, under
         its name without folders. ``None``, ``""`` and a ``FieldFile`` with no file empty the
@@ -406,14 +406,14 @@ class FileWidget:
             )
         self._choose(field, path)
 
-    def _choose(self, field: FormField, file: str | FilePayload) -> None:
+    def _choose(self, field: ControlField, file: str | FilePayload) -> None:
         # Django rejects a form that uploads a file and clears the stored one at once.
         clear = self._clear(field)
         if clear.count():
             clear.uncheck()
         self._input(field).set_input_files(file)
 
-    def _payload(self, field: FormField, file: File) -> FilePayload:
+    def _payload(self, field: ControlField, file: File) -> FilePayload:
         """The content of ``file`` to upload, read through the file itself, so a file kept in
         any storage is uploaded, not only one on the local disk."""
         if not file.name:
@@ -433,7 +433,7 @@ class FileWidget:
         mime_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
         return {"name": name, "mimeType": mime_type, "buffer": content}
 
-    def _empty(self, field: FormField) -> None:
+    def _empty(self, field: ControlField) -> None:
         clear = self._clear(field)
         # The admin draws no "Clear" for a required field, so its stored file stays whatever
         # the user does.
@@ -446,14 +446,14 @@ class FileWidget:
         if clear.count():
             clear.check()
 
-    def _input(self, field: FormField) -> Locator:
+    def _input(self, field: ControlField) -> Locator:
         return field.native.locator(f'input[type="file"][name="{field.html_name}"]')
 
-    def _stored(self, field: FormField) -> Locator:
+    def _stored(self, field: ControlField) -> Locator:
         # The admin names a stored file after "Currently" with a link to it.
         return field.native.locator("p.file-upload > a").first
 
-    def _clear(self, field: FormField) -> Locator:
+    def _clear(self, field: ControlField) -> Locator:
         return field.native.locator(f'input[type="checkbox"][name="{field.html_name}-clear"]')
 
 
@@ -467,16 +467,16 @@ class RawIdWidget:
     stored value until the form is sent again, and it is not part of the value.
     """
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return ", ".join(
             f'input.{kind}[name="{field.html_name}"]'
             for kind in ("vForeignKeyRawIdAdminField", "vManyToManyRawIdAdminField")
         )
 
-    def read(self, field: FormField) -> str:
+    def read(self, field: ControlField) -> str:
         return self._control(field).input_value()
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         if isinstance(value, Iterable) and not isinstance(value, (str, bytes)):
             if not self._many(field):
                 raise TypeError(
@@ -494,30 +494,30 @@ class RawIdWidget:
             return str(value.pk)
         return str(value)
 
-    def _many(self, field: FormField) -> bool:
+    def _many(self, field: ControlField) -> bool:
         return bool(
             self._control(field).evaluate(
                 "input => input.classList.contains('vManyToManyRawIdAdminField')"
             )
         )
 
-    def _control(self, field: FormField) -> Locator:
+    def _control(self, field: ControlField) -> Locator:
         return field.native.locator(f'input[name="{field.html_name}"]')
 
 
 class TextWidget:
     """Whatever one control carries the field's name, read and filled as text."""
 
-    def marker(self, field: FormField) -> str:
+    def marker(self, field: ControlField) -> str:
         return f'[name="{field.html_name}"]:not({_FILTER_WIDGET})'
 
-    def read(self, field: FormField) -> str:
+    def read(self, field: ControlField) -> str:
         return self._control(field).input_value()
 
-    def fill(self, field: FormField, value: Any) -> None:
+    def fill(self, field: ControlField, value: Any) -> None:
         self._control(field).fill("" if value is None else str(value))
 
-    def _control(self, field: FormField) -> Locator:
+    def _control(self, field: ControlField) -> Locator:
         return field.native.locator(f'[name="{field.html_name}"]')
 
 
@@ -551,7 +551,7 @@ class Widgets:
             TextWidget(),
         )
 
-    def widget_for(self, field: FormField) -> Widget | None:
+    def widget_for(self, field: ControlField) -> Widget | None:
         """The first widget class whose marker matches inside the field's box, or
         ``None`` when none of them recognizes the field.
 
@@ -565,7 +565,7 @@ class Widgets:
         return self._widgets[index] if index >= 0 else None
 
 
-def _marker(widget: Widget, field: FormField) -> str:
+def _marker(widget: Widget, field: ControlField) -> str:
     """The widget class's marker for the field, checked before the browser sees it."""
     marker = widget.marker(field)
     if not isinstance(marker, str) or not marker:
@@ -576,7 +576,7 @@ def _marker(widget: Widget, field: FormField) -> str:
     return marker
 
 
-def _option_for(field: FormField, choices: list[FieldChoice], value: Any) -> FieldChoice:
+def _option_for(field: ControlField, choices: list[FieldChoice], value: Any) -> FieldChoice:
     """The option among ``choices`` that stands for ``value``."""
     offered = {choice.value: choice for choice in choices}
     for spelling in _option_spellings(value):
@@ -625,7 +625,7 @@ def _move(option: Locator) -> None:
     option.dblclick()
 
 
-def _values(field: FormField, value: Any) -> list[Any]:
+def _values(field: ControlField, value: Any) -> list[Any]:
     """The values a control of several choices is filled with: those of a list or another
     iterable, none for ``None``. A lone value is refused, so it is written as ``[value]``."""
     # A text is iterable, but it is one value, never a list of its characters.

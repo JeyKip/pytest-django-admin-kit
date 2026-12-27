@@ -1709,6 +1709,11 @@ A field is addressed by name, as section 3.5 says:
 field = page.fields["name"]    # done
 ```
 
+A field is a `FormField`, from `django_admin_kit.fields`. It is built on `ControlField`, the base
+class of every field the package reads and fills, which has all that sections 11 to 13 describe
+except `required` (section 12) and `help_text` (section 13.6). Those two come from `FormField`,
+since only a form shows them. (done)
+
 Asking for a field the form does not have raises `KeyError`, naming it and listing the fields
 the form does have, so the failure reads at a glance. (done)
 
@@ -3057,7 +3062,8 @@ AdminSession
 │       └── FieldFilter
 │
 ├── Fieldset
-├── FormField
+├── ControlField         (the base of every field the package reads and fills, section 10)
+├── FormField            (a field of a form; a ControlField with `required` and `help_text`)
 │   ├── FieldChoice
 │   └── FormFile
 ├── actions              (a set of action names, section 16.1)
@@ -3562,10 +3568,11 @@ them.
 
 The package reads and fills controls through *widget classes*. A widget class recognizes its
 control and says how to read it, fill it and, where it has a fixed set, list its options. Every
-method takes the field, whose `native` is its box, `name` its name, and `html_name` the name its
-control posts. The two names are the same except in an inline form (section 33, 1.4.0), where the
-admin puts the form's prefix in front, so a widget class finds its control by `html_name` to work
-there too:
+method takes the field, a `ControlField` (section 10), whose `native` is its box, `name` its
+name, and `html_name` the name its control posts. A widget class that annotates the field types it
+as `ControlField`. The two names are the same except in an inline form (section 33, 1.4.0), where
+the admin puts the form's prefix in front, so a widget class finds its control by `html_name` to
+work there too:
 
 ```python
 class SwatchPickerWidget:
@@ -3941,7 +3948,7 @@ Relational controls:
 
 ---
 
-## 1.4.0: Inlines and date hierarchy
+## 1.4.0: Inlines, date hierarchy and editable changelists
 
 Reading:
 
@@ -3976,9 +3983,7 @@ Date hierarchy:
 
 * the levels a changelist offers, and drilling down through them (section 8.8) (done).
 
----
-
-## 1.5.0: Editable changelists
+Editable changelists:
 
 * `list_editable`: reading and filling the editable cells of a changelist, and saving them,
   with their validation errors.

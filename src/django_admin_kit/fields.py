@@ -119,8 +119,9 @@ class FormFile:
         return f"FormFile({self._name!r}, {href!r})"
 
 
-class FormField:
-    """One field of an admin form.
+class ControlField:
+    """A field the admin draws with a control, or with a value to read in its place: the
+    base class of every field the package reads and fills.
 
     ``language`` is the one the page was rendered in, which decides what the admin put
     after the label. ``check`` is run before every read, and fails when the browser no
@@ -175,17 +176,6 @@ class FormField:
         return self._element
 
     @property
-    def required(self) -> bool:
-        """Whether the form requires a value, as the admin tells the user.
-
-        The admin marks a required field on its label, from the form field as the form
-        finally has it, so a ``ModelForm`` that changes what the model says is read the
-        way the user sees it. A field the user may only read is never required.
-        """
-        self._check()
-        return "required" in (self._label.get_attribute("class") or "").split()
-
-    @property
     def label(self) -> str:
         """The label the admin shows next to the field, as data and never as an address.
 
@@ -204,19 +194,6 @@ class FormField:
         with translation.override(self._language):
             suffix = " ".join(translation.gettext(":").split())
         return label[: -len(suffix)].rstrip() if label.endswith(suffix) else label
-
-    @property
-    def help_text(self) -> str:
-        """The help the admin shows with the field, or ``""`` when it shows none.
-
-        It is read as the user reads it, without its markup. A field the user may only
-        read has the help of the model field behind it.
-        """
-        self._check()
-        # The admin's date-time script puts its time zone note in the same class, but
-        # the note is about the browser, not the field.
-        helps = self._own("div.help:not(.timezonewarning)")
-        return text_of(helps[0]) if helps else ""
 
     @property
     def editable(self) -> bool:
@@ -400,6 +377,39 @@ class FormField:
     @property
     def _rendered_element(self) -> Locator:
         return self._element.locator("div.readonly")
+
+    def __repr__(self) -> str:
+        return f"ControlField({self._name!r})"
+
+
+class FormField(ControlField):
+    """One field of an admin form: a ``ControlField`` that also says whether the form
+    requires it and what help the admin shows with it. It takes the arguments
+    ``ControlField`` does."""
+
+    @property
+    def required(self) -> bool:
+        """Whether the form requires a value, as the admin tells the user.
+
+        The admin marks a required field on its label, from the form field as the form
+        finally has it, so a ``ModelForm`` that changes what the model says is read the
+        way the user sees it. A field the user may only read is never required.
+        """
+        self._check()
+        return "required" in (self._label.get_attribute("class") or "").split()
+
+    @property
+    def help_text(self) -> str:
+        """The help the admin shows with the field, or ``""`` when it shows none.
+
+        It is read as the user reads it, without its markup. A field the user may only
+        read has the help of the model field behind it.
+        """
+        self._check()
+        # The admin's date-time script puts its time zone note in the same class, but
+        # the note is about the browser, not the field.
+        helps = self._own("div.help:not(.timezonewarning)")
+        return text_of(helps[0]) if helps else ""
 
     def __repr__(self) -> str:
         return f"FormField({self._name!r})"

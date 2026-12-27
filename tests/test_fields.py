@@ -8,7 +8,7 @@ import pytest
 from django.utils import translation
 from playwright.sync_api import Locator
 
-from django_admin_kit.fields import FieldChoice
+from django_admin_kit.fields import ControlField, FieldChoice
 from project.shop.models import Category, Feed, Product
 
 # The product form as the admin lays it out: the model's fields, then the rendered-only
@@ -70,6 +70,14 @@ def test_a_field_knows_its_name(admin_ui, superuser):
 
     assert page.fields["name"].name == "name"
     assert repr(page.fields["name"]) == "FormField('name')"
+
+
+def test_a_form_field_is_a_control_field(admin_ui, superuser):
+    admin_ui.login(superuser)
+
+    page = admin_ui.create(Product)
+
+    assert isinstance(page.fields["name"], ControlField)
 
 
 def test_the_change_page_lists_the_product_fields(admin_ui, product_editor, product):

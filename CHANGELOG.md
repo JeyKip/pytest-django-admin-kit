@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Read the name a field's control posts with `field.html_name`, which has the form's prefix in front in an inline form. The built-in widget classes find their controls by it.
 - Read a changelist's date hierarchy with `page.date_hierarchy`, `None` without one, with the field it narrows by in `field` and the dates at the level shown in `choices`.
 - Drill down a changelist's date hierarchy with `drill_down()`, and go back up one level with `back()` while `can_go_back` says the bar offers it.
+- Add `ControlField` to `django_admin_kit.fields`, the base class of `FormField` that the widget classes now take. A widget subclass that annotates its argument as `FormField` annotates `ControlField` instead, or mypy reports the override.
 
 ## [1.3.0] - 2026-11-25
 

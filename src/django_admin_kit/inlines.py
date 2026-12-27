@@ -67,7 +67,7 @@ class Inline:
     ``element`` is the box the admin draws around the whole inline. ``parent_admin`` is the
     model admin of the form the inline is on. ``check`` is run before every read, and fails
     when the browser no longer shows the page the inline is on. The other arguments are what
-    the fields of its forms are built with, as ``FormField`` describes them.
+    the fields of its forms are built with, as ``ControlField`` describes them.
     """
 
     def __init__(
@@ -247,7 +247,7 @@ class InlineForm(_FieldCategoriesMixin):
     controls post under, such as ``"lines-0"``. ``box`` is the fieldset of the inline the form
     is in, opened before the form is changed when it is collapsed. ``model`` is the model the
     inline edits, or ``None`` when it is not known. ``check`` is run before every read. The
-    other arguments are what the form's fields are built with, as ``FormField`` describes them.
+    other arguments are what the form's fields are built with, as ``ControlField`` describes them.
     """
 
     def __init__(
