@@ -17,6 +17,7 @@ from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import Locator, Page
 
 from ._html import css_classes
+from .errors import FormErrors
 from .fields import ControlField, _populate
 from .normalize import Normalizers
 from .rendered import Link, RenderedValue, display_text
@@ -156,7 +157,9 @@ class Row:
         renders rather than its ``list_editable``: a popup, for one, draws none.
         """
         fields = self._editable_fields(self._cell_elements())
-        return RowForm(fields) if fields else None
+        if not fields:
+            return None
+        return RowForm(fields, errors=FormErrors(self._non_field_error_items, lambda: fields))
 
     @property
     def selected(self) -> bool:
@@ -285,6 +288,13 @@ class Row:
         cells = self._element.locator(":scope > th, :scope > td").all()
         return [cell for cell in cells if "action-checkbox" not in css_classes(cell)]
 
+    def _non_field_error_items(self) -> Locator:
+        """The items of the errors the row's form shows as a whole. Django draws them in a row
+        of their own before this one, with one cell across the table."""
+        self._check()
+        errors_row = self._element.locator("xpath=preceding-sibling::tr[1]")
+        return errors_row.locator(":scope > td[colspan] > ul.errorlist > li")
+
     def _header(self, column: str) -> Locator:
         """The heading over ``column``, in the table the row is in."""
         table = self._element.locator("xpath=ancestor::table[1]")
@@ -294,11 +304,13 @@ class Row:
 class RowForm:
     """The form of a changelist row's editable cells, the ones ``list_editable`` names.
 
-    ``fields`` are the cells' fields by column name.
+    ``fields`` are the cells' fields by column name, and ``errors`` the form's validation
+    errors.
     """
 
-    def __init__(self, fields: RowFields) -> None:
+    def __init__(self, fields: RowFields, *, errors: FormErrors) -> None:
         self._fields = fields
+        self._errors = errors
 
     @property
     def fields(self) -> RowFields:
@@ -307,6 +319,15 @@ class RowForm:
         Asking for a column that isn't editable raises ``KeyError`` listing the ones that are.
         """
         return self._fields
+
+    @property
+    def errors(self) -> FormErrors:
+        """The validation errors the row shows after a save the admin rejected: its own as a
+        whole, and those of each editable cell. None until the admin rejects a save.
+
+        A rejected save shows every cell as it was sent, so a cell reads what was filled in.
+        """
+        return self._errors
 
     def populate(self, source: Any = None, /, **values: Any) -> None:
         """Fill the row's editable cells from ``source``, from ``values``, or from both, by the

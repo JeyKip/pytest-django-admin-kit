@@ -1370,7 +1370,7 @@ session ended, the page stands for where it landed (section 3.9) and reports it 
 The bar is read from the page again whenever it is used. `native` is the bar itself, a `ul`
 before Django 4.2 and a `nav` from 4.2.
 
-## 8.9 Editable changelists
+## 8.9 Editable changelists (done)
 
 A changelist whose admin sets `list_editable` draws a control in each of those cells, so the user
 edits the records in place. `page.editable_columns` names the columns, in the order shown, and
@@ -1421,6 +1421,29 @@ assert result.page.messages == [
 ```
 
 A filled cell reads, and matches, what its control holds before it is saved. (done)
+
+A rejected save shows the changelist again with every cell as it was sent, and the errors at
+three levels. `page.errors` is a `ChangelistErrors`: its `banner` is the notice above the rows,
+and `non_form` lists the errors of the rows together, such as two rows given the same unique
+value. Each row's `form.errors` is a `FormErrors`, as an inline form's is: `non_field` lists the
+row's own errors, which Django draws in a row of their own before it, and `fields` the errors of
+each cell by column name. That extra row is no row of records, so `page.rows` leaves it out and
+the rows keep their positions:
+
+```python
+page.rows[0].form.fields["sku"].fill("SKU-9")
+page.rows[1].form.fields["sku"].fill("SKU-9")
+result = page.save()
+
+assert not result.success                                                       # done
+assert page.errors.banner == "Please correct the errors below."                 # done
+assert page.errors.non_form == ["Please correct the duplicate data for sku."]   # done
+assert page.rows[1].form.errors.non_field == [
+    "Please correct the duplicate values below."
+]                                                                               # done
+```
+
+Both are empty, and false, until the admin rejects a save. (done)
 
 ---
 
@@ -3131,7 +3154,8 @@ AdminSession
 │
 ├── Inline               (one inline of a create or edit page, section 33)
 │   └── InlineForm
-├── FormErrors           (the errors of an inline form)
+├── FormErrors           (the errors of an inline form or a changelist row)
+├── ChangelistErrors     (on a changelist with editable cells; the notice and the rows' errors)
 ├── ValidationErrors     (on a create or edit page; a FormErrors with the notice above it)
 ├── Messages             (on any page)
 │   └── Message
@@ -4045,7 +4069,7 @@ Date hierarchy:
 Editable changelists:
 
 * `list_editable`: reading and filling the editable cells of a changelist, and saving them,
-  with their validation errors.
+  with their validation errors (section 8.9) (done).
 
 ---
 

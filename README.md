@@ -916,6 +916,18 @@ A page the admin has not rejected shows no errors, so `assert not page.errors` h
 that was never submitted. The notice's wording depends on how many errors there are, so a test
 that only cares that the form was rejected asserts `result.page.errors.banner` is there.
 
+A changelist rejects a save of its editable cells the same way. `page.errors` has the notice and
+the errors of the rows together in `non_form`, and each row's `row.form.errors` has its own as a
+whole and by cell.
+
+```python
+page.rows[0].form.fields["sku"].fill("")
+result = page.save()
+
+assert result.page.errors.banner == "Please correct the error below."
+assert result.page.rows[0].form.errors.fields == {"sku": ["This field is required."]}
+```
+
 **Reading what the admin reported.** Every page reads the messages the admin shows after an
 operation, each with its level and its text. A level is the tag Django draws the message
 with, so a project that renames or adds levels through `MESSAGE_TAGS` reads them by its own

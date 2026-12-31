@@ -29,7 +29,7 @@ from ._html import class_suffix, css_classes, stripped_text
 from .actions import ChangelistActions
 from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
 from .dates import DateHierarchy, _draws_date_hierarchy
-from .errors import ValidationErrors
+from .errors import ChangelistErrors, ValidationErrors
 from .fields import Fields, Fieldset, _FieldCategoriesMixin, _fields_in_mode, _populate
 
 # Users import the mode from this module, as they did before it moved to the fields module.
@@ -553,7 +553,9 @@ class ChangelistPage(ModelPage):
         """
         columns = self.columns
         page = self._shown()
-        elements = page.locator("#result_list tbody tr").all()
+        # A row's form shows its errors as a whole in a row of their own before it, with one
+        # cell across the table, which is no row of records.
+        elements = page.locator("#result_list tbody tr:not(:has(> td[colspan]))").all()
         language = _language(page)
         return [
             Row(
@@ -580,6 +582,13 @@ class ChangelistPage(ModelPage):
         rows = self.rows
         form = rows[0].form if rows else None
         return [] if form is None else list(form.fields)
+
+    @property
+    def errors(self) -> ChangelistErrors:
+        """The validation errors the changelist shows above its rows; none until the admin
+        rejects a save. Each row's own are in ``row.form.errors``."""
+        self._shown()
+        return ChangelistErrors(lambda: self._shown().locator("#content-main"))
 
     def save(self) -> SubmissionResult:
         """Click the changelist's "Save" button, which saves every row's editable cells, and

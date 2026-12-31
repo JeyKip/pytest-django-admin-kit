@@ -2,11 +2,14 @@
 
 The admin shows them at three levels, and each is read on its own: the summary
 notice above the form, the errors of the form as a whole, and the errors of each field.
-A form of an inline has the last two, and its inline has errors of its own.
+A form of an inline has the last two, and its inline has errors of its own. A changelist
+with editable cells has the notice and errors of its own, and each row's form has the last
+two.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Callable
 
 from playwright.sync_api import Locator
@@ -14,7 +17,7 @@ from playwright.sync_api import Locator
 from .rendered import text_of
 
 if TYPE_CHECKING:
-    from .fields import Fields
+    from .fields import ControlField, Fields
 
 
 class FormErrors:
@@ -27,7 +30,9 @@ class FormErrors:
     """
 
     def __init__(
-        self, non_field_items: Callable[[], Locator], fields: Callable[[], Fields]
+        self,
+        non_field_items: Callable[[], Locator],
+        fields: Callable[[], Mapping[str, ControlField]],
     ) -> None:
         self._find_non_field_errors = non_field_items
         self._get_fields = fields
@@ -85,3 +90,37 @@ class ValidationErrors(FormErrors):
             f"ValidationErrors(banner={self.banner!r}, non_field={self.non_field!r}, "
             f"fields={self.fields!r})"
         )
+
+
+class ChangelistErrors:
+    """The errors a changelist shows above its rows after a save the admin rejected: the
+    notice, and the errors of the rows together rather than of one row, such as two rows
+    given the same unique value. A row's own errors are in ``row.form.errors``.
+
+    ``content`` gives the page's main content, and fails when the browser no longer shows
+    the page.
+    """
+
+    def __init__(self, content: Callable[[], Locator]) -> None:
+        self._content = content
+
+    @property
+    def banner(self) -> str:
+        """The notice the admin shows above a rejected changelist, or ``""`` when it shows none.
+
+        Its wording depends on how many errors there are, in the rows and above them.
+        """
+        notice = self._content().locator(":scope > p.errornote")
+        return text_of(notice) if notice.count() else ""
+
+    @property
+    def non_form(self) -> list[str]:
+        """The errors of the rows together, in order, shown right under the notice."""
+        items = self._content().locator(":scope > p.errornote + ul.errorlist > li")
+        return [text_of(item) for item in items.all()]
+
+    def __bool__(self) -> bool:
+        return bool(self.banner or self.non_form)
+
+    def __repr__(self) -> str:
+        return f"ChangelistErrors(banner={self.banner!r}, non_form={self.non_form!r})"

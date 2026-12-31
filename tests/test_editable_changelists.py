@@ -8,7 +8,7 @@ import pytest
 
 from django_admin_kit.fields import ControlField, FieldChoice
 from django_admin_kit.rows import ChangelistField, RowFields
-from helpers import BLANK_CHOICE
+from helpers import BLANK_CHOICE, product_names_shown
 from project.shop.admin import ProductAdmin
 from project.shop.models import Product
 
@@ -31,6 +31,16 @@ FILLED_VALUES = {
     "a number input": ("price", "12.50", "12.50", Decimal("12.50")),
     "a checkbox": ("is_active", False, False, False),
     "a date input": ("released_on", "2026-02-01", "2026-02-01", datetime.date(2026, 2, 1)),
+}
+
+# A cell filled with a value the admin rejects, and the errors the cell then shows.
+REJECTED_CELLS = {
+    "a price with too many digits": (
+        "price",
+        "1234567.00",
+        ["Ensure that there are no more than 8 digits in total."],
+    ),
+    "a required cell left empty": ("sku", "", ["This field is required."]),
 }
 
 # What the admin says after saving the cells of one row.
@@ -378,3 +388,62 @@ def test_a_changelist_without_editable_cells_to_save_refuses_to_save(
         page.save()
 
     assert str(raised.value) == "The changelist has no editable cells to save."
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+@pytest.mark.parametrize(
+    ("column", "filled", "errors"), REJECTED_CELLS.values(), ids=REJECTED_CELLS.keys()
+)
+def test_a_rejected_cell_shows_its_errors_and_what_was_sent(
+    admin_ui, superuser, widget_product, column, filled, errors
+):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.fields[column].fill(filled)
+    result = page.save()
+
+    assert not result.success
+    assert result.page is page
+    assert page.errors.banner == "Please correct the error below."
+    assert page.errors.non_form == []
+    form = page.rows[0].form
+    assert form.errors.non_field == []
+    assert form.errors.fields == {column: errors}
+    assert form.fields[column].errors == errors
+    assert form.fields[column].value == filled
+    stored = Product.objects.get(pk=widget_product.pk)
+    assert (stored.sku, stored.price) == ("SKU-1", Decimal("10.00"))
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_rows_given_the_same_unique_value_show_errors_above_the_rows_and_in_the_later_row(
+    admin_ui, superuser, products
+):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.fields["sku"].fill("SKU-9")
+    page.rows[1].form.fields["sku"].fill("SKU-9")
+    page.save()
+
+    assert page.errors.banner == "Please correct the errors below."
+    assert page.errors.non_form == ["Please correct the duplicate data for sku."]
+    assert page.rows[0].form.errors.non_field == []
+    assert page.rows[1].form.errors.non_field == ["Please correct the duplicate values below."]
+    assert page.rows[1].form.errors.fields == {}
+    assert product_names_shown(page) == ["Bolt", "Nut", "Washer"]
+    assert page.rows[1].form.fields["sku"].html_name == "form-1-sku"
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_a_changelist_the_admin_has_not_rejected_shows_no_errors(
+    admin_ui, superuser, widget_product
+):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    assert not page.errors
+    assert repr(page.errors) == "ChangelistErrors(banner='', non_form=[])"
+    assert not page.rows[0].form.errors
+    assert repr(page.rows[0].form.errors) == "FormErrors(non_field=[], fields={})"
