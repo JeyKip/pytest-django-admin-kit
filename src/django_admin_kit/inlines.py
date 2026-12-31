@@ -16,6 +16,7 @@ from django.db.models import Model
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from playwright.sync_api import Locator
 
+from ._html import css_classes
 from .errors import FormErrors
 from .fields import (
     Fields,
@@ -23,6 +24,7 @@ from .fields import (
     PagePopulationMode,
     _field_names,
     _FieldCategoriesMixin,
+    _fields_in_mode,
     _populate,
     _TabularField,
 )
@@ -67,7 +69,7 @@ class Inline:
     ``element`` is the box the admin draws around the whole inline. ``parent_admin`` is the
     model admin of the form the inline is on. ``check`` is run before every read, and fails
     when the browser no longer shows the page the inline is on. The other arguments are what
-    the fields of its forms are built with, as ``FormField`` describes them.
+    the fields of its forms are built with, as ``ControlField`` describes them.
     """
 
     def __init__(
@@ -247,7 +249,7 @@ class InlineForm(_FieldCategoriesMixin):
     controls post under, such as ``"lines-0"``. ``box`` is the fieldset of the inline the form
     is in, opened before the form is changed when it is collapsed. ``model`` is the model the
     inline edits, or ``None`` when it is not known. ``check`` is run before every read. The
-    other arguments are what the form's fields are built with, as ``FormField`` describes them.
+    other arguments are what the form's fields are built with, as ``ControlField`` describes them.
     """
 
     def __init__(
@@ -330,7 +332,7 @@ class InlineForm(_FieldCategoriesMixin):
         field. ``mode`` narrows the fields filled to the required or the optional ones. A field
         the user may only read is passed over.
         """
-        _populate(self.fields, source, mode, values)
+        _populate(_fields_in_mode(self.fields, mode), source, values)
 
     @property
     def can_delete(self) -> bool:
@@ -400,7 +402,7 @@ class _TabularInlineForm(InlineForm):
         headers = self._element.locator("xpath=ancestor::table[1]/thead/tr/th")
         fields = Fields()
         for position, cell in enumerate(self._element.locator(":scope > td").all()):
-            if "hidden" in (cell.get_attribute("class") or "").split():
+            if "hidden" in css_classes(cell):
                 continue
             for name in _field_names(cell):
                 fields[name] = _TabularField(

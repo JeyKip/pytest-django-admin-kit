@@ -266,7 +266,7 @@ def test_a_pattern_may_leave_cells_open_with_any(admin_ui, product_viewer, produ
     assert page.contains(("Washer", "SKU-Washer", ANY, ANY, ANY, ANY, ANY, ANY, ANY))
 
 
-def test_any_row_passes_when_there_is_a_row(admin_ui, product_viewer, product):
+def test_any_row_passes_when_there_is_a_row(admin_ui, product_viewer, widget_product):
     admin_ui.login(product_viewer)
 
     assert admin_ui.list(Product).contains(ANY_ROW)

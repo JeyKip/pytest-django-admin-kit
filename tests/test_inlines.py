@@ -3,10 +3,10 @@ fields, addressed by the prefix they post, in the order the admin shows them."""
 
 import datetime
 
-import django
 import pytest
 
 from django_admin_kit.pages import PagePopulationMode
+from helpers import BLANK_CHOICE
 from project.shop.admin import (
     AutocompleteLineInline,
     CollapsedOrderLineInline,
@@ -28,11 +28,8 @@ PREFIXES = ["lines", "delivery_set"]
 # least (`min_num`) and one more (`extra`). The deliveries show Django's default `extra`.
 EMPTY_FORMS = [("lines", 2), ("delivery_set", 3)]
 
-# The blank option Django puts first in a select.
-BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
-
 # What an empty order line form shows before anything is filled in.
-EMPTY_ORDER_LINE = {"product": BLANK, "quantity": "1", "note": "", "stock": "-"}
+EMPTY_ORDER_LINE = {"product": BLANK_CHOICE, "quantity": "1", "note": "", "stock": "-"}
 
 # What an empty delivery form shows before anything is filled in.
 EMPTY_DELIVERY = {
@@ -61,32 +58,27 @@ def collapsed_inlines(monkeypatch):
 
 
 @pytest.fixture
-def order(db):
-    return Order.objects.create(reference="A-100")
-
-
-@pytest.fixture
 def gadget(db):
     """A second product, for a second line: the order admin lists each product once."""
     return Product.objects.create(name="Gadget", sku="SKU-2", price="5.00")
 
 
 @pytest.fixture
-def order_lines(order, product, gadget):
+def order_lines(order, widget_product, gadget):
     return [
-        OrderLine.objects.create(order=order, product=product, quantity=2),
+        OrderLine.objects.create(order=order, product=widget_product, quantity=2),
         OrderLine.objects.create(order=order, product=gadget, quantity=5),
     ]
 
 
 @pytest.fixture
-def product_relations(order, product):
+def product_relations(order, widget_product):
     """An order line of the product, a bundle it leads and a bundle it replaces in, one for each
     hidden relation the inlines above edit."""
     return [
-        OrderLine.objects.create(order=order, product=product),
-        Bundle.objects.create(name="Starter kit", lead=product),
-        Bundle.objects.create(name="Spare kit", replacement=product),
+        OrderLine.objects.create(order=order, product=widget_product),
+        Bundle.objects.create(name="Starter kit", lead=widget_product),
+        Bundle.objects.create(name="Spare kit", replacement=widget_product),
     ]
 
 
@@ -99,13 +91,13 @@ def deliveries(order):
 
 
 @pytest.fixture
-def order_line_data(product):
+def order_line_data(widget_product):
     """Values for all three editable fields of an order line form: product, quantity and note.
 
     The populate tests use it as their source. Because it has a value for every field, a
     field that stays empty after populate was skipped by the mode, not left out of the data.
     """
-    return {"product": product, "quantity": 4, "note": "Gift"}
+    return {"product": widget_product, "quantity": 4, "note": "Gift"}
 
 
 @pytest.fixture
@@ -124,14 +116,14 @@ def delivery_data():
 
 
 @pytest.fixture
-def order_form(admin_ui, superuser, product, gadget):
+def order_form(admin_ui, superuser, widget_product, gadget):
     """An order's create page with its reference and its first line filled in, so the admin
     accepts it until a test adds a mistake. Both products exist before the page loads, so a
     line can pick either."""
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
     page.populate(reference="A-200")
-    page.inlines["lines"].forms[0].populate(product=product)
+    page.inlines["lines"].forms[0].populate(product=widget_product)
     return page
 
 
@@ -267,7 +259,7 @@ def test_a_second_inline_of_the_same_relation_stands_for_its_objects(
 
 
 def test_inlines_of_hidden_relations_stand_for_their_objects(
-    admin_ui, superuser, product, product_relations, monkeypatch
+    admin_ui, superuser, widget_product, product_relations, monkeypatch
 ):
     """The admin numbers every inline of a relation without a name, so the prefixes are "-1",
     "-2" and "-3", and they name no relation. Each is matched to its class in `inlines`."""
@@ -276,7 +268,7 @@ def test_inlines_of_hidden_relations_stand_for_their_objects(
     )
     admin_ui.login(superuser)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     assert list(page.inlines) == ["-1", "-2", "-3"]
     assert [inline.forms[0].object for inline in page.inlines.values()] == product_relations
@@ -296,7 +288,7 @@ def test_an_inline_get_inlines_returns_stands_for_the_objects_of_the_relation_it
 
 
 def test_an_inline_get_inlines_returns_for_a_hidden_relation_of_several_models_has_no_object(
-    admin_ui, superuser, product, product_relations, monkeypatch
+    admin_ui, superuser, widget_product, product_relations, monkeypatch
 ):
     """Without a class in `inlines`, a prefix like "-1" only says the relation has no name, and
     both the order lines and the bundles have one of those, so the model can't be told."""
@@ -305,7 +297,7 @@ def test_an_inline_get_inlines_returns_for_a_hidden_relation_of_several_models_h
     )
     admin_ui.login(superuser)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     assert list(page.inlines) == ["-1"]
     assert page.inlines["-1"].forms[0].object is None
@@ -389,16 +381,16 @@ def test_an_added_form_is_the_last_one_and_empty(admin_ui, superuser, prefix, to
     assert inline.initial_forms == 0
 
 
-def test_an_added_tabular_form_is_filled_like_any_other(admin_ui, superuser, product):
+def test_an_added_tabular_form_is_filled_like_any_other(admin_ui, superuser, widget_product):
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
 
     form = page.inlines["lines"].add()
-    form.fields["product"].fill(product)
+    form.fields["product"].fill(widget_product)
     form.fields["quantity"].fill(5)
     form.fields["note"].fill("Fragile")
 
-    assert form.fields["product"].value == (str(product.pk), "Widget")
+    assert form.fields["product"].value == (str(widget_product.pk), "Widget")
     assert form.fields["quantity"].value == "5"
     assert form.fields["note"].value == "Fragile"
 
@@ -417,15 +409,17 @@ def test_an_added_stacked_form_is_filled_like_any_other(admin_ui, superuser):
     assert form.fields["service"].value == ("express", "Express")
 
 
-def test_an_autocomplete_box_works_in_an_added_form(admin_ui, superuser, product, monkeypatch):
+def test_an_autocomplete_box_works_in_an_added_form(
+    admin_ui, superuser, widget_product, monkeypatch
+):
     monkeypatch.setattr(OrderAdmin, "inlines", (AutocompleteLineInline,))
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
 
     field = page.inlines["lines"].add().fields["product"]
-    field.fill(product)
+    field.fill(widget_product)
 
-    assert field.value == (str(product.pk), "Widget")
+    assert field.value == (str(widget_product.pk), "Widget")
 
 
 def test_a_form_read_before_another_is_added_stays_the_same_form(admin_ui, superuser):
@@ -574,7 +568,7 @@ def test_an_inline_whose_admin_allows_no_deleting_offers_no_delete_box(
 
 
 def test_populate_fills_a_tabular_form_from_a_dictionary(
-    admin_ui, superuser, product, order_line_data
+    admin_ui, superuser, widget_product, order_line_data
 ):
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
@@ -583,7 +577,7 @@ def test_populate_fills_a_tabular_form_from_a_dictionary(
     form.populate(order_line_data)
 
     assert field_values(form) == {
-        "product": (str(product.pk), "Widget"),
+        "product": (str(widget_product.pk), "Widget"),
         "quantity": "4",
         "note": "Gift",
         "stock": "-",
@@ -624,15 +618,17 @@ def test_populate_fills_a_stacked_form_from_an_unsaved_instance(admin_ui, superu
     }
 
 
-def test_populate_fills_a_tabular_form_from_an_unsaved_instance(admin_ui, superuser, product):
+def test_populate_fills_a_tabular_form_from_an_unsaved_instance(
+    admin_ui, superuser, widget_product
+):
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
     form = page.inlines["lines"].forms[0]
 
-    form.populate(OrderLine(product=product, quantity=4, note="Gift"))
+    form.populate(OrderLine(product=widget_product, quantity=4, note="Gift"))
 
     assert field_values(form) == {
-        "product": (str(product.pk), "Widget"),
+        "product": (str(widget_product.pk), "Widget"),
         "quantity": "4",
         "note": "Gift",
         "stock": "-",
@@ -640,7 +636,7 @@ def test_populate_fills_a_tabular_form_from_an_unsaved_instance(admin_ui, superu
 
 
 def test_a_populate_keyword_wins_over_the_source_in_a_tabular_form(
-    admin_ui, superuser, product, order_line_data
+    admin_ui, superuser, widget_product, order_line_data
 ):
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
@@ -649,7 +645,7 @@ def test_a_populate_keyword_wins_over_the_source_in_a_tabular_form(
     form.populate(order_line_data, quantity=7)
 
     assert field_values(form) == {
-        "product": (str(product.pk), "Widget"),
+        "product": (str(widget_product.pk), "Widget"),
         "quantity": "7",
         "note": "Gift",
         "stock": "-",
@@ -723,7 +719,10 @@ def test_populating_one_stacked_form_leaves_the_others_as_the_page_rendered_them
     ("mode", "filled"),
     [
         (PagePopulationMode.REQUIRED, {"product": "Widget", "quantity": "4", "note": ""}),
-        (PagePopulationMode.OPTIONAL, {"product": BLANK[1], "quantity": "1", "note": "Gift"}),
+        (
+            PagePopulationMode.OPTIONAL,
+            {"product": BLANK_CHOICE[1], "quantity": "1", "note": "Gift"},
+        ),
         (PagePopulationMode.ALL, {"product": "Widget", "quantity": "4", "note": "Gift"}),
         ("required", {"product": "Widget", "quantity": "4", "note": ""}),
     ],
@@ -803,9 +802,9 @@ def test_populate_passes_over_a_rendered_only_field_of_a_stacked_form(admin_ui, 
 
 
 def test_a_user_who_may_only_view_has_no_tabular_form_to_populate(
-    admin_ui, order_viewer, order, product
+    admin_ui, order_viewer, order, widget_product
 ):
-    OrderLine.objects.create(order=order, product=product, quantity=2, note="Gift")
+    OrderLine.objects.create(order=order, product=widget_product, quantity=2, note="Gift")
     admin_ui.login(order_viewer)
     page = admin_ui.edit(order)
     form = page.inlines["lines"].forms[0]
@@ -898,8 +897,10 @@ def test_a_stacked_form_shows_its_errors_as_a_whole(order_form):
     assert not third.errors
 
 
-def test_a_tabular_inline_shows_its_errors_as_a_whole_apart_from_its_forms(order_form, product):
-    order_form.inlines["lines"].forms[1].populate(product=product)
+def test_a_tabular_inline_shows_its_errors_as_a_whole_apart_from_its_forms(
+    order_form, widget_product
+):
+    order_form.inlines["lines"].forms[1].populate(product=widget_product)
 
     result = order_form.save()
 
@@ -1043,17 +1044,19 @@ def test_saving_the_page_deletes_the_object_of_a_marked_stacked_form(
     assert saved_deliveries("A-100") == [("2 Side Street", None, "standard")]
 
 
-def test_a_rejected_page_shows_a_filled_tabular_form_as_it_was_filled(admin_ui, superuser, product):
+def test_a_rejected_page_shows_a_filled_tabular_form_as_it_was_filled(
+    admin_ui, superuser, widget_product
+):
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
-    page.inlines["lines"].forms[0].populate(product=product, quantity=3, note="Gift")
+    page.inlines["lines"].forms[0].populate(product=widget_product, quantity=3, note="Gift")
 
     result = page.save()
 
     assert not result.success
     first, second = result.page.inlines["lines"].forms
     assert field_values(first) == {
-        "product": (str(product.pk), "Widget"),
+        "product": (str(widget_product.pk), "Widget"),
         "quantity": "3",
         "note": "Gift",
         "stock": "-",
@@ -1083,10 +1086,12 @@ def test_a_rejected_page_shows_a_filled_stacked_form_as_it_was_filled(admin_ui, 
     assert field_values(third) == EMPTY_DELIVERY
 
 
-def test_a_rejected_page_shows_an_added_tabular_form_as_it_was_filled(admin_ui, superuser, product):
+def test_a_rejected_page_shows_an_added_tabular_form_as_it_was_filled(
+    admin_ui, superuser, widget_product
+):
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
-    page.inlines["lines"].add().populate(product=product, quantity=3)
+    page.inlines["lines"].add().populate(product=widget_product, quantity=3)
 
     result = page.save()
 
@@ -1094,7 +1099,7 @@ def test_a_rejected_page_shows_an_added_tabular_form_as_it_was_filled(admin_ui, 
     lines = result.page.inlines["lines"]
     assert lines.total_forms == 3
     assert field_values(lines.forms[2]) == {
-        "product": (str(product.pk), "Widget"),
+        "product": (str(widget_product.pk), "Widget"),
         "quantity": "3",
         "note": "",
         "stock": "-",

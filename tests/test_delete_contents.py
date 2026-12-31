@@ -21,21 +21,21 @@ READERS = {
 
 
 @pytest.fixture
-def reviewed(product):
+def reviewed(widget_product):
     """The product with two reviews, which deleting it takes with it."""
-    Review.objects.create(product=product, text="Great")
-    Review.objects.create(product=product, text="Fine")
-    return product
+    Review.objects.create(product=widget_product, text="Great")
+    Review.objects.create(product=widget_product, text="Fine")
+    return widget_product
 
 
 @pytest.fixture
-def protected(category, product):
+def protected(tools_category, widget_product):
     """A category the product uses, which the product protects from deletion. The product
     is not released, so the admin lists it as protected rather than as a kind the user may
     not delete."""
-    product.category = category
-    product.save()
-    return category
+    widget_product.category = tools_category
+    widget_product.save()
+    return tools_category
 
 
 @pytest.fixture
@@ -45,8 +45,8 @@ def deleting_product(admin_ui, superuser):
     return admin_ui.delete
 
 
-def test_an_object_nothing_depends_on_lists_only_itself(deleting_product, product):
-    page = deleting_product(product)
+def test_an_object_nothing_depends_on_lists_only_itself(deleting_product, widget_product):
+    page = deleting_product(widget_product)
 
     assert page.deletions == ["Product: Widget"]
 
@@ -78,8 +78,8 @@ def test_a_page_that_cannot_be_confirmed_lists_nothing_to_remove(admin_ui, super
     assert page.deletions == []
 
 
-def test_an_object_nothing_depends_on_counts_one_of_its_model(deleting_product, product):
-    page = deleting_product(product)
+def test_an_object_nothing_depends_on_counts_one_of_its_model(deleting_product, widget_product):
+    page = deleting_product(widget_product)
 
     assert page.deletion_counts == {"Products": 1}
 
@@ -90,8 +90,8 @@ def test_related_objects_are_counted_by_model(deleting_product, reviewed):
     assert page.deletion_counts == {"Products": 1, "Reviews": 2}
 
 
-def test_a_model_the_deletion_removes_none_of_is_not_counted(deleting_product, product):
-    page = deleting_product(product)
+def test_a_model_the_deletion_removes_none_of_is_not_counted(deleting_product, widget_product):
+    page = deleting_product(widget_product)
     counts = page.deletion_counts
 
     assert "Reviews" not in counts
@@ -110,8 +110,8 @@ def test_a_page_that_cannot_be_confirmed_counts_nothing(admin_ui, superuser, pro
     assert failure.value.args[0] == "The page counts no model 'Categories'. Models: none."
 
 
-def test_a_page_that_can_be_confirmed_asks_to_confirm(deleting_product, product):
-    page = deleting_product(product)
+def test_a_page_that_can_be_confirmed_asks_to_confirm(deleting_product, widget_product):
+    page = deleting_product(widget_product)
 
     name = "“Widget”" if CURLY else '"Widget"'
     assert page.intro == (
@@ -141,14 +141,14 @@ def test_a_protected_object_lists_what_protects_it(admin_ui, superuser, protecte
 
 
 def test_an_object_blocked_both_ways_lists_only_the_kind_the_user_may_not_delete(
-    admin_ui, superuser, category, released
+    admin_ui, superuser, tools_category, released_product
 ):
     """The released product protects the category, and the shop's rule keeps a released
     product on record, so the user may not delete it either. The admin lists only the kind,
     and the protected product is not on the page."""
     admin_ui.login(superuser)
 
-    page = admin_ui.delete(category)
+    page = admin_ui.delete(tools_category)
 
     name = "“Tools”" if CURLY else "'Tools'"
     assert not page.can_confirm_deleting
@@ -160,10 +160,12 @@ def test_an_object_blocked_both_ways_lists_only_the_kind_the_user_may_not_delete
     )
 
 
-def test_a_page_blocked_by_a_kind_removes_nothing(admin_ui, superuser, category, released):
+def test_a_page_blocked_by_a_kind_removes_nothing(
+    admin_ui, superuser, tools_category, released_product
+):
     admin_ui.login(superuser)
 
-    page = admin_ui.delete(category)
+    page = admin_ui.delete(tools_category)
 
     assert page.deletions == []
     assert page.deletion_counts == {}
@@ -176,24 +178,24 @@ def test_a_page_that_can_be_confirmed_has_no_blockers(deleting_product, reviewed
 
 
 @pytest.mark.parametrize("read", READERS.values(), ids=READERS.keys())
-def test_a_refused_page_has_nothing_to_read(admin_ui, product_viewer, product, read):
+def test_a_refused_page_has_nothing_to_read(admin_ui, product_viewer, widget_product, read):
     admin_ui.login(product_viewer)
-    page = admin_ui.delete(product)
+    page = admin_ui.delete(widget_product)
 
     with pytest.raises(LookupError) as failure:
         read(page)
 
     assert str(failure.value) == (
         "The page did not open, so there is nothing to read from it. "
-        f"Status 403, at {admin_ui.url.delete(product)}."
+        f"Status 403, at {admin_ui.url.delete(widget_product)}."
     )
 
 
 @pytest.mark.parametrize("read", READERS.values(), ids=READERS.keys())
 def test_a_page_the_browser_left_fails_at_once_when_read(
-    admin_ui, left_for, deleting_product, product, read
+    admin_ui, left_for, deleting_product, widget_product, read
 ):
-    page = deleting_product(product)
+    page = deleting_product(widget_product)
     page.confirm_deleting()
 
     with pytest.raises(LookupError) as failure:

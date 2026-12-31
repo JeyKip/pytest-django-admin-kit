@@ -140,6 +140,9 @@ assert page.match([
 ])
 ```
 
+A cell of a column the user edits in place, under `list_editable`, reads as what its control
+holds, so a pattern matches it by that value.
+
 **Searching a changelist.** `search` types into the admin's search box and clicks its button.
 The same page then reads the results, so the count, summary and rows are what the search found.
 A search keeps any filters applied, `page.search("")` clears it, and on a changelist whose admin
@@ -319,6 +322,33 @@ confirmation = page.actions["delete_selected"].run()
 assert isinstance(confirmation, DeletePage)
 assert confirmation.deletion_counts == {"Products": 3}
 assert confirmation.confirm_deleting().redirected_to_list(Product)
+```
+
+**Editing a changelist in place.** A changelist whose admin sets `list_editable` draws a control
+in those cells. `page.editable_columns` names them, and `row.form.fields` holds a row's editable
+cells by column name, read through the same widget classes as a form's fields. A changelist
+without editable cells, or seen by a user who may only view, has none, and `row.form` is `None`.
+
+```python
+page = admin_ui.list(Product)
+
+assert page.editable_columns == ["price", "is_active"]
+assert page.rows[0].form.fields["price"].value == "10.00"
+```
+
+The changelist shows no help and doesn't mark the required columns, so a cell's field has no
+`required` or `help_text`.
+
+A cell is filled with `fill()`, and `row.form.populate()` fills a row's cells from a dictionary or
+an object, as a form's `populate()` does but without a `mode`. `page.save()` saves every row at
+once, and raises `LookupError` on a changelist with no editable cells to save.
+
+```python
+page.rows[0].form.fields["price"].fill("12.50")
+page.rows[1].form.populate({"price": "3.00"}, is_active=False)
+
+result = page.save()
+assert result.page.messages == [("success", "2 products were changed successfully.")]
 ```
 
 **Reading form fields.** The create and edit pages list their fields by name, in the order the
@@ -885,6 +915,18 @@ on a rejected form. A checked "Clear" stays checked from Django 5.0, so that fie
 A page the admin has not rejected shows no errors, so `assert not page.errors` holds on one
 that was never submitted. The notice's wording depends on how many errors there are, so a test
 that only cares that the form was rejected asserts `result.page.errors.banner` is there.
+
+A changelist rejects a save of its editable cells the same way. `page.errors` has the notice and
+the errors of the rows together in `non_form`, and each row's `row.form.errors` has its own as a
+whole and by cell.
+
+```python
+page.rows[0].form.fields["sku"].fill("")
+result = page.save()
+
+assert result.page.errors.banner == "Please correct the error below."
+assert result.page.rows[0].form.errors.fields == {"sku": ["This field is required."]}
+```
 
 **Reading what the admin reported.** Every page reads the messages the admin shows after an
 operation, each with its level and its text. A level is the tag Django draws the message

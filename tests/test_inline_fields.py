@@ -3,10 +3,10 @@ by their name without the form's prefix."""
 
 import datetime
 
-import django
 import pytest
 
 from django_admin_kit.normalize import Normalizers
+from helpers import BLANK_CHOICE
 from project.shop import rules
 from project.shop.admin import (
     CollapsedOrderLineInline,
@@ -32,9 +32,6 @@ FIELDS = ["address", "shipped_on", "service", "tracking", "signed_by"]
 LINES = "lines"
 LINE_FIELDS = ["product", "quantity", "note", "stock"]
 
-# The blank option Django puts first in a select.
-BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
-
 # Rules that say which rule read a value, for the tests about rendered-only fields.
 TAGGED = Normalizers(
     {"empty": rules.empty, "date": rules.date, "link": rules.link, "text": rules.text}
@@ -51,11 +48,6 @@ def is_collapsed(fieldset):
 
 
 @pytest.fixture
-def order(db):
-    return Order.objects.create(reference="A-100")
-
-
-@pytest.fixture
 def delivery(order):
     return Delivery.objects.create(
         order=order, address="1 Main Street", shipped_on=datetime.date(2026, 1, 15)
@@ -63,8 +55,8 @@ def delivery(order):
 
 
 @pytest.fixture
-def order_line(order, product):
-    return OrderLine.objects.create(order=order, product=product, quantity=2, note="Gift")
+def order_line(order, widget_product):
+    return OrderLine.objects.create(order=order, product=widget_product, quantity=2, note="Gift")
 
 
 @pytest.fixture
@@ -316,29 +308,29 @@ def test_a_tabular_field_has_the_help_text_of_its_column(admin_ui, superuser):
 
 
 def test_a_tabular_field_reads_what_its_control_holds(
-    admin_ui, superuser, order, order_line, product
+    admin_ui, superuser, order, order_line, widget_product
 ):
     admin_ui.login(superuser)
 
     page = admin_ui.edit(order)
 
     fields = page.inlines[LINES].forms[0].fields
-    assert fields["product"].value == (str(product.pk), "Widget")
-    assert fields["product"].choices == [BLANK, (str(product.pk), "Widget")]
+    assert fields["product"].value == (str(widget_product.pk), "Widget")
+    assert fields["product"].choices == [BLANK_CHOICE, (str(widget_product.pk), "Widget")]
     assert fields["quantity"].value == "2"
     assert fields["note"].value == "Gift"
 
 
-def test_a_tabular_field_is_filled_the_way_a_user_would(admin_ui, superuser, product):
+def test_a_tabular_field_is_filled_the_way_a_user_would(admin_ui, superuser, widget_product):
     admin_ui.login(superuser)
     page = admin_ui.create(Order)
     line_forms = page.inlines[LINES].forms
 
-    line_forms[1].fields["product"].fill(product)
+    line_forms[1].fields["product"].fill(widget_product)
     line_forms[1].fields["quantity"].fill(5)
     line_forms[1].fields["note"].fill("Fragile")
 
-    assert line_forms[1].fields["product"].value == (str(product.pk), "Widget")
+    assert line_forms[1].fields["product"].value == (str(widget_product.pk), "Widget")
     assert line_forms[1].fields["quantity"].value == "5"
     assert line_forms[1].fields["note"].value == "Fragile"
     assert line_forms[0].fields["note"].value == ""
@@ -361,7 +353,7 @@ def test_an_inline_field_is_given_the_related_object_added_in_a_popup(
 
 
 def test_a_rendered_only_tabular_field_reads_as_the_admin_shows_it(
-    admin_ui, superuser, order, order_line, product
+    admin_ui, superuser, order, order_line, widget_product
 ):
     admin_ui.login(superuser)
 
@@ -370,7 +362,7 @@ def test_a_rendered_only_tabular_field_reads_as_the_admin_shows_it(
     saved, empty = (form.fields["stock"] for form in page.inlines[LINES].forms[:2])
     assert not saved.editable
     assert saved.value == "In stock"
-    assert saved.links == [("In stock", f"/stock/{product.pk}/")]
+    assert saved.links == [("In stock", f"/stock/{widget_product.pk}/")]
     assert not empty.editable
     assert empty.value == "-"
     assert empty.links == []

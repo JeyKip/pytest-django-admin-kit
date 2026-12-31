@@ -23,6 +23,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Read the name a field's control posts with `field.html_name`, which has the form's prefix in front in an inline form. The built-in widget classes find their controls by it.
 - Read a changelist's date hierarchy with `page.date_hierarchy`, `None` without one, with the field it narrows by in `field` and the dates at the level shown in `choices`.
 - Drill down a changelist's date hierarchy with `drill_down()`, and go back up one level with `back()` while `can_go_back` says the bar offers it.
+- Add `ControlField` to `django_admin_kit.fields`, the base class of `FormField` that the widget classes now take. A widget subclass that annotates its argument as `FormField` annotates `ControlField` instead, or mypy reports the override.
+- Read the editable cells of a changelist with `list_editable`: `page.editable_columns` names their columns, and `row.form.fields` holds a row's cells by column name as `ChangelistField`s, read through the widget classes, with `row.form` `None` without any.
+- Fill a changelist row's editable cells with `field.fill()` or `row.form.populate()`, which takes no `mode`, and save every row at once with `page.save()`.
+- Read why a changelist rejected a save: `page.errors` has the notice and the errors of the rows together, and `row.form.errors` a row's own as a whole and by cell.
+
+### Fixed
+
+- A changelist cell of a `list_editable` column reads as what its control holds, so `page.contains()` and `page.match()` match editable columns. It used to read the text around the control, empty for an input, and a boolean one timed out waiting for an icon.
+- `page.rows` leaves out the row Django adds before a row with errors of its own after a rejected `list_editable` save. It used to read it as a row of records, which shifted every row after it.
 
 ## [1.3.0] - 2026-11-25
 

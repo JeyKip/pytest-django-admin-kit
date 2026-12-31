@@ -14,8 +14,13 @@ def stripped_text(element: Locator) -> str:
     return (element.text_content() or "").strip() if element.count() else ""
 
 
+def css_classes(element: Locator) -> list[str]:
+    """The CSS classes in the ``class`` attribute of ``element``, in order, or ``[]`` when it
+    has none."""
+    return (element.get_attribute("class") or "").split()
+
+
 def class_suffix(element: Locator, prefix: str) -> str:
     """The rest of the first class of ``element`` that starts with ``prefix``, such as
     ``"price"`` from ``column-price``."""
-    classes = (element.get_attribute("class") or "").split()
-    return next(c[len(prefix) :] for c in classes if c.startswith(prefix))
+    return next(c[len(prefix) :] for c in css_classes(element) if c.startswith(prefix))

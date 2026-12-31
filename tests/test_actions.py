@@ -16,9 +16,9 @@ SAVE_AS_NEW = FormAction.SAVE_AS_NEW
 
 # How each case opens its page, given the session and the fixtures by name.
 PAGES = {
-    "product's edit page": lambda admin_ui, get: admin_ui.edit(get("product")),
+    "product's edit page": lambda admin_ui, get: admin_ui.edit(get("widget_product")),
     "product's create page": lambda admin_ui, get: admin_ui.create(Product),
-    "released product's edit page": lambda admin_ui, get: admin_ui.edit(get("released")),
+    "released product's edit page": lambda admin_ui, get: admin_ui.edit(get("released_product")),
     "feed's edit page": lambda admin_ui, get: admin_ui.edit(get("feed")),
     "feed's create page": lambda admin_ui, get: admin_ui.create(Feed),
 }
@@ -65,18 +65,18 @@ def test_a_form_links_to_deleting_its_object_where_the_admin_allows_it(
     assert opened(admin_ui, request, user, page).can_delete is deletable
 
 
-def test_the_actions_are_the_names_the_buttons_post(admin_ui, superuser, product):
+def test_the_actions_are_the_names_the_buttons_post(admin_ui, superuser, widget_product):
     admin_ui.login(superuser)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     assert page.actions == {"_save", "_continue", "_addanother"}
 
 
-def test_an_action_is_looked_up_by_constant_or_by_name(admin_ui, product_editor, product):
+def test_an_action_is_looked_up_by_constant_or_by_name(admin_ui, product_editor, widget_product):
     admin_ui.login(product_editor)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     assert page.has_action(FormAction.SAVE)
     assert page.has_action("_continue")
@@ -84,10 +84,10 @@ def test_an_action_is_looked_up_by_constant_or_by_name(admin_ui, product_editor,
     assert not page.has_action("_approve")
 
 
-def test_each_admin_action_has_its_own_check(admin_ui, product_editor, product):
+def test_each_admin_action_has_its_own_check(admin_ui, product_editor, widget_product):
     admin_ui.login(product_editor)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     assert page.can_save
     assert page.can_save_and_continue
@@ -108,29 +108,29 @@ def test_an_admin_that_copies_records_offers_save_as_new_in_its_checks(admin_ui,
     assert page.can_delete
 
 
-def test_a_refused_page_has_no_actions_to_read(admin_ui, product_adder, product):
+def test_a_refused_page_has_no_actions_to_read(admin_ui, product_adder, widget_product):
     admin_ui.login(product_adder)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     with pytest.raises(LookupError) as failure:
         set(page.actions)
 
     assert str(failure.value) == (
         "The page did not open, so there is nothing to read from it. "
-        f"Status 403, at {admin_ui.url.edit(product)}."
+        f"Status 403, at {admin_ui.url.edit(widget_product)}."
     )
 
 
-def test_a_refused_page_has_no_delete_link_to_read(admin_ui, product_adder, product):
+def test_a_refused_page_has_no_delete_link_to_read(admin_ui, product_adder, widget_product):
     admin_ui.login(product_adder)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     with pytest.raises(LookupError) as failure:
         bool(page.can_delete)
 
     assert str(failure.value) == (
         "The page did not open, so there is nothing to read from it. "
-        f"Status 403, at {admin_ui.url.edit(product)}."
+        f"Status 403, at {admin_ui.url.edit(widget_product)}."
     )

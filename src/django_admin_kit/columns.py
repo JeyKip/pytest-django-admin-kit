@@ -15,7 +15,7 @@ from typing import Callable
 
 from playwright.sync_api import Locator, Page
 
-from ._html import stripped_text
+from ._html import css_classes, stripped_text
 
 
 class SortDirection(str, Enum):
@@ -159,7 +159,7 @@ class ChangelistColumn:
 
 def _sortable(cell: Locator) -> bool:
     """Whether the admin marks a changelist header cell as one the user can sort by."""
-    return "sortable" in (cell.get_attribute("class") or "").split()
+    return "sortable" in css_classes(cell)
 
 
 def _sort_state(cell: Locator) -> tuple[SortDirection, int] | None:
@@ -168,7 +168,7 @@ def _sort_state(cell: Locator) -> tuple[SortDirection, int] | None:
     Django shows the priority only while two or more columns are sorted, so a lone sorted
     column is the first.
     """
-    classes = (cell.get_attribute("class") or "").split()
+    classes = css_classes(cell)
     if "sorted" not in classes:
         return None
     direction = SortDirection.DESCENDING if "descending" in classes else SortDirection.ASCENDING

@@ -130,7 +130,7 @@ def test_a_user_who_may_only_view_is_offered_no_actions(admin_ui, product_viewer
     )
 
 
-def test_an_admin_without_actions_offers_none(admin_ui, monkeypatch, superuser, category):
+def test_an_admin_without_actions_offers_none(admin_ui, monkeypatch, superuser, tools_category):
     monkeypatch.setattr(CategoryAdmin, "actions", None)
     admin_ui.login(superuser)
 
@@ -515,7 +515,7 @@ def test_objects_that_protect_the_selection_keep_it_from_being_confirmed(
 
 
 def test_kinds_the_user_may_not_delete_keep_the_selection_from_being_confirmed(
-    admin_ui, superuser, released
+    admin_ui, superuser, released_product
 ):
     """The shop's rule keeps a released product on record, so deleting the category it uses
     would take with it a product the user may not delete. The admin lists only the kind."""

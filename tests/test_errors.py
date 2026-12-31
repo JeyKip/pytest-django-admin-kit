@@ -59,9 +59,9 @@ def test_a_form_rejected_for_one_field_says_so_in_its_notice(creating):
     assert result.page.errors.banner == "Please correct the error below."
 
 
-def test_an_edit_page_shows_the_same_notice(admin_ui, superuser, released):
+def test_an_edit_page_shows_the_same_notice(admin_ui, superuser, released_product):
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.populate(name="")
 
     result = page.save()
@@ -140,9 +140,11 @@ def test_a_field_sharing_its_line_reads_only_its_own_errors(creating):
     assert result.page.fields["price"].errors == []
 
 
-def test_an_edit_page_reads_its_field_errors_the_same_way(admin_ui, superuser, released, products):
+def test_an_edit_page_reads_its_field_errors_the_same_way(
+    admin_ui, superuser, released_product, products
+):
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.populate(sku="SKU-Bolt")
 
     result = page.save()

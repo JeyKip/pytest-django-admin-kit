@@ -25,12 +25,12 @@ from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import Locator, Page, Response
 
 from . import matching
-from ._html import class_suffix, stripped_text
+from ._html import class_suffix, css_classes, stripped_text
 from .actions import ChangelistActions
 from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
 from .dates import DateHierarchy, _draws_date_hierarchy
-from .errors import ValidationErrors
-from .fields import Fields, Fieldset, _FieldCategoriesMixin, _populate
+from .errors import ChangelistErrors, ValidationErrors
+from .fields import Fields, Fieldset, _FieldCategoriesMixin, _fields_in_mode, _populate
 
 # Users import the mode from this module, as they did before it moved to the fields module.
 # The "as" form tells type checkers that it is still public here.
@@ -552,7 +552,11 @@ class ChangelistPage(ModelPage):
         An empty changelist shows no table, so it has no rows either.
         """
         columns = self.columns
-        elements = self._shown().locator("#result_list tbody tr").all()
+        page = self._shown()
+        # A row's form shows its errors as a whole in a row of their own before it, with one
+        # cell across the table, which is no row of records.
+        elements = page.locator("#result_list tbody tr:not(:has(> td[colspan]))").all()
+        language = _language(page)
         return [
             Row(
                 element,
@@ -562,10 +566,45 @@ class ChangelistPage(ModelPage):
                 urls=self._tools.urls,
                 check=self._check,
                 normalizers=self._tools.normalizers,
+                language=language,
+                widgets=self._tools.widgets,
                 popup=None if self._opener is None else self._page,
             )
             for index, element in enumerate(elements)
         ]
+
+    @property
+    def editable_columns(self) -> list[str]:
+        """The names of the columns whose cells the user can edit in place, in the order shown:
+        the ones ``list_editable`` names, as the page draws them. ``[]`` for a changelist
+        without ``list_editable``, Django's default, and for an empty one, which shows no
+        table."""
+        rows = self.rows
+        form = rows[0].form if rows else None
+        return [] if form is None else list(form.fields)
+
+    @property
+    def errors(self) -> ChangelistErrors:
+        """The validation errors the changelist shows above its rows; none until the admin
+        rejects a save. Each row's own are in ``row.form.errors``."""
+        self._shown()
+        return ChangelistErrors(lambda: self._shown().locator("#content-main"))
+
+    def save(self) -> SubmissionResult:
+        """Click the changelist's "Save" button, which saves every row's editable cells, and
+        wait for the next page.
+
+        The admin draws the button only on a changelist with editable cells and rows to show,
+        so any other one raises ``LookupError`` and nothing is clicked. The admin shows the
+        changelist again whether it accepts the cells or rejects them, so the result's page is
+        this same object.
+        """
+        button = self._shown().locator('#changelist-form input[name="_save"]')
+        if not button.count():
+            raise LookupError("The changelist has no editable cells to save.")
+        with self._page.expect_navigation() as navigation:
+            button.click()
+        return self._submitted(navigation.value)
 
     def contains(self, pattern: Any) -> bool:
         """Whether some row matches ``pattern``, a cell pattern per column in order,
@@ -949,9 +988,7 @@ class FormPage(_FieldCategoriesMixin, ModelPage):
         # The form's own fieldsets are direct children of the form's one div, which
         # leaves out the inline formsets next to them.
         page = self._shown()
-        # The admin says which language it rendered the page in, and the fields need
-        # it to know what the form put after each label.
-        language = page.locator("html").get_attribute("lang") or ""
+        language = _language(page)
         admin = model_admin(self._tools.urls.site, self._model)
         return [
             Fieldset(
@@ -972,7 +1009,7 @@ class FormPage(_FieldCategoriesMixin, ModelPage):
         post, in the order the admin shows them. A form without inlines has none.
         """
         page = self._shown()
-        language = page.locator("html").get_attribute("lang") or ""
+        language = _language(page)
         admin = model_admin(self._tools.urls.site, self._model)
         inlines = Inlines()
         # Each inline is a group the admin gives the id "<prefix>-group".
@@ -1066,7 +1103,7 @@ class FormPage(_FieldCategoriesMixin, ModelPage):
         the order the form shows them, and a field the user may only read is passed
         over, as is one the admin renders hidden.
         """
-        _populate(self.fields, source, mode, values)
+        _populate(_fields_in_mode(self.fields, mode), source, values)
 
     def submit(self, action: str) -> SubmissionResult:
         """Click the button that posts ``action``, and wait for the next page.
@@ -1312,6 +1349,12 @@ _MODEL_PAGES: dict[str, tuple[type[ModelPage], ...]] = {
 }
 
 
+def _language(page: Page) -> str:
+    """The language the admin says it rendered ``page`` in. Fields need it to know what the
+    form put after each label."""
+    return page.locator("html").get_attribute("lang") or ""
+
+
 def _page_at(page: Page, status_code: int, tools: PageTools) -> AdminPage:
     """A page object for the page the browser is on.
 
@@ -1364,7 +1407,7 @@ def _is_kind(page: Page, kind: str | None) -> bool:
     matches any page."""
     if kind is None:
         return True
-    return kind in (page.locator("body").get_attribute("class") or "").split()
+    return kind in css_classes(page.locator("body"))
 
 
 def _own_text(item: Locator) -> str:

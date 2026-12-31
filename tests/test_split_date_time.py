@@ -10,11 +10,6 @@ from project.shop.models import Feed
 REFRESHED_AT = datetime.datetime(2026, 1, 15, 9, 30, tzinfo=datetime.timezone.utc)
 
 
-@pytest.fixture
-def refreshed_feed(db):
-    return Feed.objects.create(source="refreshed.csv", refreshed_at=REFRESHED_AT)
-
-
 def test_a_split_date_time_reads_as_its_date_and_time(admin_ui, superuser, refreshed_feed):
     admin_ui.login(superuser)
 

@@ -17,6 +17,7 @@ from django.db.models import Model
 from django.utils import translation
 from playwright.sync_api import Locator
 
+from ._html import css_classes
 from .normalize import Normalizers
 from .rendered import Link, RenderedValue, text_of
 
@@ -119,8 +120,9 @@ class FormFile:
         return f"FormFile({self._name!r}, {href!r})"
 
 
-class FormField:
-    """One field of an admin form.
+class ControlField:
+    """A field the admin draws with a control, or with a value to read in its place: the
+    base class of every field the package reads and fills.
 
     ``language`` is the one the page was rendered in, which decides what the admin put
     after the label. ``check`` is run before every read, and fails when the browser no
@@ -175,17 +177,6 @@ class FormField:
         return self._element
 
     @property
-    def required(self) -> bool:
-        """Whether the form requires a value, as the admin tells the user.
-
-        The admin marks a required field on its label, from the form field as the form
-        finally has it, so a ``ModelForm`` that changes what the model says is read the
-        way the user sees it. A field the user may only read is never required.
-        """
-        self._check()
-        return "required" in (self._label.get_attribute("class") or "").split()
-
-    @property
     def label(self) -> str:
         """The label the admin shows next to the field, as data and never as an address.
 
@@ -204,19 +195,6 @@ class FormField:
         with translation.override(self._language):
             suffix = " ".join(translation.gettext(":").split())
         return label[: -len(suffix)].rstrip() if label.endswith(suffix) else label
-
-    @property
-    def help_text(self) -> str:
-        """The help the admin shows with the field, or ``""`` when it shows none.
-
-        It is read as the user reads it, without its markup. A field the user may only
-        read has the help of the model field behind it.
-        """
-        self._check()
-        # The admin's date-time script puts its time zone note in the same class, but
-        # the note is about the browser, not the field.
-        helps = self._own("div.help:not(.timezonewarning)")
-        return text_of(helps[0]) if helps else ""
 
     @property
     def editable(self) -> bool:
@@ -376,7 +354,7 @@ class FormField:
         field's.
         """
         found = self._element.locator(selector).all()
-        if "fieldBox" in (self._element.get_attribute("class") or "").split():
+        if "fieldBox" in css_classes(self._element):
             wrapper = self._element.locator("xpath=..")
             found = wrapper.locator(f":scope > {selector}").all() + found
         return found
@@ -400,6 +378,39 @@ class FormField:
     @property
     def _rendered_element(self) -> Locator:
         return self._element.locator("div.readonly")
+
+    def __repr__(self) -> str:
+        return f"ControlField({self._name!r})"
+
+
+class FormField(ControlField):
+    """One field of an admin form: a ``ControlField`` that also says whether the form
+    requires it and what help the admin shows with it. It takes the arguments
+    ``ControlField`` does."""
+
+    @property
+    def required(self) -> bool:
+        """Whether the form requires a value, as the admin tells the user.
+
+        The admin marks a required field on its label, from the form field as the form
+        finally has it, so a ``ModelForm`` that changes what the model says is read the
+        way the user sees it. A field the user may only read is never required.
+        """
+        self._check()
+        return "required" in css_classes(self._label)
+
+    @property
+    def help_text(self) -> str:
+        """The help the admin shows with the field, or ``""`` when it shows none.
+
+        It is read as the user reads it, without its markup. A field the user may only
+        read has the help of the model field behind it.
+        """
+        self._check()
+        # The admin's date-time script puts its time zone note in the same class, but
+        # the note is about the browser, not the field.
+        helps = self._own("div.help:not(.timezonewarning)")
+        return text_of(helps[0]) if helps else ""
 
     def __repr__(self) -> str:
         return f"FormField({self._name!r})"
@@ -502,7 +513,7 @@ class Fieldset:
         for row in self._element.locator(".form-row").all():
             boxes = [row] if len(_field_names(row)) == 1 else row.locator(".fieldBox").all()
             for box in boxes:
-                if "hidden" in (box.get_attribute("class") or "").split():
+                if "hidden" in css_classes(box):
                     continue
                 for name in _field_names(box):
                     fields[name] = FormField(
@@ -656,27 +667,29 @@ class _FieldCategoriesMixin:
         return {name for name, field in self.fields.items() if field.editable}
 
 
-def _populate(
-    fields: Fields, source: Any, mode: PagePopulationMode, values: dict[str, Any]
-) -> None:
-    """Fill ``fields`` from ``source`` and ``values``, as ``FormPage.populate`` describes it.
+def _populate(fields: Mapping[str, ControlField], source: Any, values: dict[str, Any]) -> None:
+    """Fill ``fields`` from ``source`` and ``values``, as ``FormPage.populate`` describes it,
+    passing over a field the user may only read.
 
-    The page's own form and an inline form both fill their fields this way.
+    Every form fills its fields this way: a page's and an inline form's the ones in the mode
+    asked for, and a changelist row's all of them.
     """
-    wanted = PagePopulationMode(mode)
     for name, field in fields.items():
-        if not _should_populate(field, wanted):
+        if not field.editable:
             continue
         value = values[name] if name in values else _value_of(source, name)
         if value is not _NOTHING:
             field.fill(value)
 
 
-def _should_populate(field: FormField, mode: PagePopulationMode) -> bool:
-    """Whether populating a form in ``mode`` fills ``field``. A field the user may only read is
-    never filled."""
-    if not field.editable:
-        return False
+def _fields_in_mode(fields: Fields, mode: PagePopulationMode) -> Fields:
+    """The ``fields`` that populating a form in ``mode`` fills, in the same order."""
+    wanted = PagePopulationMode(mode)
+    return Fields((name, field) for name, field in fields.items() if _in_mode(field, wanted))
+
+
+def _in_mode(field: FormField, mode: PagePopulationMode) -> bool:
+    """Whether populating a form in ``mode`` fills ``field``, when the user may fill it."""
     if mode is PagePopulationMode.REQUIRED:
         return field.required
     if mode is PagePopulationMode.OPTIONAL:
@@ -705,5 +718,5 @@ def _value_of(source: Any, name: str) -> Any:
 def _field_names(element: Locator) -> list[str]:
     # A field's box carries one `field-<name>` class; a line with several fields
     # carries all of theirs. For example, class="form-row field-sku field-price".
-    classes = (element.get_attribute("class") or "").split()
+    classes = css_classes(element)
     return [c[len("field-") :] for c in classes if c.startswith("field-")]

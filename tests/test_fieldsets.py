@@ -5,6 +5,7 @@ import datetime
 
 import pytest
 
+from helpers import PRODUCT_FORM_FIELDS
 from project.shop.models import Category, Feed, Product
 
 # The name of the feed's last fieldset, as the user reads it. The admin gives it markup,
@@ -14,20 +15,6 @@ APPEARANCE = "Appearance on the page"
 # The description of the feed's "Schedule" fieldset, as the user reads it. The admin
 # gives it markup, which the user doesn't see.
 SCHEDULE_DESCRIPTION = "When the feed last ran, and the time it runs each day."
-
-# The product form as the admin lays it out. Its admin sets `fields`, not `fieldsets`, and
-# the hidden `source` field is on the page but never shown.
-FIELDS = [
-    "name",
-    "sku",
-    "price",
-    "quantity",
-    "is_active",
-    "featured",
-    "released_on",
-    "category",
-    "price_with_tax",
-]
 
 
 def test_the_fieldsets_are_listed_in_the_admin_order_with_their_names(admin_ui, superuser):
@@ -114,7 +101,7 @@ def test_a_form_without_fieldsets_is_one_unnamed_fieldset(admin_ui, superuser):
     assert len(page.fieldsets) == 1
     assert page.fieldsets[0].name is None
     assert page.fieldsets[0].description is None
-    assert list(page.fieldsets[0].fields) == FIELDS
+    assert list(page.fieldsets[0].fields) == PRODUCT_FORM_FIELDS
 
 
 def test_a_fieldset_is_its_fieldset_element(admin_ui, superuser):

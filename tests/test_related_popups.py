@@ -106,22 +106,22 @@ def test_the_object_added_is_stored_with_the_form(admin_ui, superuser):
 
 
 def test_change_related_opens_the_edit_page_of_the_object_chosen(
-    admin_ui, superuser, released, category
+    admin_ui, superuser, released_product, tools_category
 ):
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
 
     popup = page.fields["category"].change_related()
 
     assert popup.works
-    assert popup.destination == admin_ui.url.edit(category)
+    assert popup.destination == admin_ui.url.edit(tools_category)
     assert popup.fields["name"].value == "Tools"
 
 
-def test_change_related_follows_the_object_a_fill_chose(admin_ui, superuser, released):
+def test_change_related_follows_the_object_a_fill_chose(admin_ui, superuser, released_product):
     toys = Category.objects.create(name="Toys")
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.fields["category"].fill(toys)
 
     popup = page.fields["category"].change_related()
@@ -129,9 +129,11 @@ def test_change_related_follows_the_object_a_fill_chose(admin_ui, superuser, rel
     assert popup.destination == admin_ui.url.edit(toys)
 
 
-def test_a_saved_popup_closes_and_shows_the_new_label(admin_ui, superuser, released, category):
+def test_a_saved_popup_closes_and_shows_the_new_label(
+    admin_ui, superuser, released_product, tools_category
+):
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     popup = page.fields["category"].change_related()
     popup.fields["name"].fill("Hand tools")
 
@@ -140,7 +142,7 @@ def test_a_saved_popup_closes_and_shows_the_new_label(admin_ui, superuser, relea
     assert result.success
     assert result.page is page
     assert popup.native.is_closed()
-    assert page.fields["category"].value == (str(category.pk), "Hand tools")
+    assert page.fields["category"].value == (str(tools_category.pk), "Hand tools")
 
 
 def test_a_rejected_popup_stays_open_with_its_errors(admin_ui, superuser):
@@ -251,9 +253,11 @@ def test_add_related_opens_a_collapsed_fieldset(admin_ui, superuser, monkeypatch
     assert not page.fieldsets[1].collapsed
 
 
-def test_change_related_opens_a_collapsed_fieldset(admin_ui, superuser, product, monkeypatch):
+def test_change_related_opens_a_collapsed_fieldset(
+    admin_ui, superuser, widget_product, monkeypatch
+):
     monkeypatch.setattr(BundleAdmin, "fieldsets", COLLAPSED_PRODUCTS)
-    bundle = Bundle.objects.create(name="Starter kit", lead=product)
+    bundle = Bundle.objects.create(name="Starter kit", lead=widget_product)
     admin_ui.login(superuser)
     page = admin_ui.edit(bundle)
 
@@ -313,9 +317,11 @@ def test_a_popup_the_admin_refuses_says_so(admin_ui, superuser):
     assert not popup.works
 
 
-def test_a_user_who_may_not_add_related_objects_gets_no_popup(admin_ui, product_editor, product):
+def test_a_user_who_may_not_add_related_objects_gets_no_popup(
+    admin_ui, product_editor, widget_product
+):
     admin_ui.login(product_editor)
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     with pytest.raises(LookupError) as failure:
         page.fields["category"].add_related()
@@ -324,10 +330,10 @@ def test_a_user_who_may_not_add_related_objects_gets_no_popup(admin_ui, product_
 
 
 def test_a_user_who_may_not_change_related_objects_gets_no_popup(
-    admin_ui, product_editor, released
+    admin_ui, product_editor, released_product
 ):
     admin_ui.login(product_editor)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
 
     with pytest.raises(LookupError) as failure:
         page.fields["category"].change_related()
@@ -371,8 +377,8 @@ def test_choose_related_opens_the_changelist_of_the_related_model(admin_ui, supe
     assert popup.native is not page.native
 
 
-def test_a_row_chosen_closes_the_popup_and_fills_the_input(admin_ui, superuser, products):
-    _, nut, _ = products
+@pytest.mark.usefixtures("products")
+def test_a_row_chosen_closes_the_popup_and_fills_the_input(admin_ui, superuser, nut_product):
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
     popup = page.fields["replacement"].choose_related()
@@ -380,33 +386,39 @@ def test_a_row_chosen_closes_the_popup_and_fills_the_input(admin_ui, superuser, 
     popup.rows[1].choose()
 
     assert popup.native.is_closed()
-    assert page.fields["replacement"].value == str(nut.pk)
+    assert page.fields["replacement"].value == str(nut_product.pk)
 
 
-def test_a_row_chosen_replaces_the_object_in_a_foreign_key_input(admin_ui, superuser, products):
-    bolt, _, washer = products
+@pytest.mark.usefixtures("products")
+def test_a_row_chosen_replaces_the_object_in_a_foreign_key_input(
+    admin_ui, superuser, bolt_product, washer_product
+):
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
-    page.fields["replacement"].fill(bolt)
+    page.fields["replacement"].fill(bolt_product)
 
     page.fields["replacement"].choose_related().rows[2].choose()
 
-    assert page.fields["replacement"].value == str(washer.pk)
+    assert page.fields["replacement"].value == str(washer_product.pk)
 
 
-def test_rows_chosen_are_added_to_a_many_to_many_input(admin_ui, superuser, products):
-    bolt, nut, _ = products
+@pytest.mark.usefixtures("products")
+def test_rows_chosen_are_added_to_a_many_to_many_input(
+    admin_ui, superuser, bolt_product, nut_product
+):
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
 
     page.fields["spares"].choose_related().rows[1].choose()
     page.fields["spares"].choose_related().rows[0].choose()
 
-    assert page.fields["spares"].value == f"{nut.pk},{bolt.pk}"
+    assert page.fields["spares"].value == f"{nut_product.pk},{bolt_product.pk}"
 
 
-def test_the_objects_chosen_are_stored_with_the_form(admin_ui, superuser, products):
-    bolt, _, washer = products
+@pytest.mark.usefixtures("products")
+def test_the_objects_chosen_are_stored_with_the_form(
+    admin_ui, superuser, bolt_product, washer_product
+):
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
     page.populate(name="Starter kit")
@@ -416,12 +428,12 @@ def test_the_objects_chosen_are_stored_with_the_form(admin_ui, superuser, produc
     assert page.save().success
 
     bundle = Bundle.objects.get()
-    assert bundle.replacement == bolt
-    assert list(bundle.spares.all()) == [washer]
+    assert bundle.replacement == bolt_product
+    assert list(bundle.spares.all()) == [washer_product]
 
 
-def test_a_row_found_by_a_search_is_chosen(admin_ui, superuser, products):
-    _, _, washer = products
+@pytest.mark.usefixtures("products")
+def test_a_row_found_by_a_search_is_chosen(admin_ui, superuser, washer_product):
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
     popup = page.fields["replacement"].choose_related()
@@ -430,12 +442,12 @@ def test_a_row_found_by_a_search_is_chosen(admin_ui, superuser, products):
 
     assert popup.count == 1
     popup.rows[0].choose()
-    assert page.fields["replacement"].value == str(washer.pk)
+    assert page.fields["replacement"].value == str(washer_product.pk)
 
 
-def test_a_row_found_by_a_filter_is_chosen(admin_ui, superuser, products):
-    _, nut, _ = products
-    Product.objects.exclude(pk=nut.pk).update(is_active=False)
+@pytest.mark.usefixtures("products")
+def test_a_row_found_by_a_filter_is_chosen(admin_ui, superuser, nut_product):
+    Product.objects.exclude(pk=nut_product.pk).update(is_active=False)
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
     popup = page.fields["replacement"].choose_related()
@@ -444,11 +456,11 @@ def test_a_row_found_by_a_filter_is_chosen(admin_ui, superuser, products):
 
     assert popup.count == 1
     popup.rows[0].choose()
-    assert page.fields["replacement"].value == str(nut.pk)
+    assert page.fields["replacement"].value == str(nut_product.pk)
 
 
-def test_a_row_found_by_a_sort_is_chosen(admin_ui, superuser, products):
-    _, _, washer = products
+@pytest.mark.usefixtures("products")
+def test_a_row_found_by_a_sort_is_chosen(admin_ui, superuser, washer_product):
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
     popup = page.fields["replacement"].choose_related()
@@ -456,12 +468,12 @@ def test_a_row_found_by_a_sort_is_chosen(admin_ui, superuser, products):
     popup.sort("-name")
 
     popup.rows[0].choose()
-    assert page.fields["replacement"].value == str(washer.pk)
+    assert page.fields["replacement"].value == str(washer_product.pk)
 
 
-def test_a_row_on_another_page_is_chosen(admin_ui, superuser, products, monkeypatch):
+@pytest.mark.usefixtures("products")
+def test_a_row_on_another_page_is_chosen(admin_ui, superuser, washer_product, monkeypatch):
     monkeypatch.setattr(ProductAdmin, "list_per_page", 2)
-    _, _, washer = products
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
     popup = page.fields["replacement"].choose_related()
@@ -469,11 +481,11 @@ def test_a_row_on_another_page_is_chosen(admin_ui, superuser, products, monkeypa
     popup.go_to_page(2)
 
     popup.rows[0].choose()
-    assert page.fields["replacement"].value == str(washer.pk)
+    assert page.fields["replacement"].value == str(washer_product.pk)
 
 
-def test_a_row_chosen_waits_for_a_popup_that_closes_late(admin_ui, superuser, products):
-    _, nut, _ = products
+@pytest.mark.usefixtures("products")
+def test_a_row_chosen_waits_for_a_popup_that_closes_late(admin_ui, superuser, nut_product):
     admin_ui.native.add_init_script(CLOSE_LATE)
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
@@ -482,13 +494,13 @@ def test_a_row_chosen_waits_for_a_popup_that_closes_late(admin_ui, superuser, pr
     popup.rows[1].choose()
 
     assert popup.native.is_closed()
-    assert page.fields["replacement"].value == str(nut.pk)
+    assert page.fields["replacement"].value == str(nut_product.pk)
 
 
+@pytest.mark.usefixtures("products")
 def test_a_popup_may_close_before_the_click_on_its_row_ends(
-    admin_ui, superuser, products, monkeypatch
+    admin_ui, superuser, nut_product, monkeypatch
 ):
-    _, nut, _ = products
     admin_ui.login(superuser)
     page = admin_ui.create(Bundle)
     popup = page.fields["replacement"].choose_related()
@@ -504,7 +516,7 @@ def test_a_popup_may_close_before_the_click_on_its_row_ends(
     monkeypatch.setattr(Locator, "click", closed_by_click)
     row.choose()
 
-    assert page.fields["replacement"].value == str(nut.pk)
+    assert page.fields["replacement"].value == str(nut_product.pk)
 
 
 def test_a_click_that_fails_in_an_open_popup_raises(admin_ui, superuser, products, monkeypatch):
