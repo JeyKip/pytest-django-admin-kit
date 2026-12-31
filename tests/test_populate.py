@@ -4,16 +4,12 @@ import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
-import django
 import pytest
 
 from django_admin_kit.fields import FieldChoice
 from django_admin_kit.pages import PagePopulationMode
+from helpers import BLANK_CHOICE
 from project.shop.models import Category, Feed, Product
-
-# The option a select shows for no choice. Django 6.1 reworded it; the package works from
-# the option's value, which is `""` on every version, so the suite proves both wordings.
-BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
 
 # What the widget of a nullable boolean offers, by the value it posts.
 YES = ("true", "Yes")
@@ -30,7 +26,7 @@ AS_RENDERED = {
     "released_on": "",
     "is_active": True,
     "featured": UNKNOWN,
-    "category": BLANK,
+    "category": BLANK_CHOICE,
 }
 
 # The form requires these; the admin leaves the rest to the user.
@@ -170,7 +166,7 @@ def test_a_select_is_put_back_to_its_blank_option_by_none(admin_ui, superuser, c
     page.fields["category"].fill(str(category.pk))
     page.fields["category"].fill(None)
 
-    assert page.fields["category"].value == BLANK
+    assert page.fields["category"].value == BLANK_CHOICE
 
 
 @pytest.mark.parametrize(
@@ -304,7 +300,7 @@ def test_a_field_the_dictionary_does_not_name_stays_as_the_page_rendered_it(admi
     assert page.fields["is_active"].value is True
     assert page.fields["featured"].value == UNKNOWN
     assert page.fields["released_on"].value == ""
-    assert page.fields["category"].value == BLANK
+    assert page.fields["category"].value == BLANK_CHOICE
 
 
 def test_a_key_the_form_has_no_field_for_is_ignored(admin_ui, superuser):
@@ -445,7 +441,7 @@ def test_an_object_that_holds_nothing_clears_what_the_page_showed(
     page.populate(SimpleNamespace(released_on=None, category=None))
 
     assert page.fields["released_on"].value == ""
-    assert page.fields["category"].value == BLANK
+    assert page.fields["category"].value == BLANK_CHOICE
 
 
 def test_a_dictionary_may_carry_a_model_instance_for_a_select(admin_ui, superuser, category):

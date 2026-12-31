@@ -3,12 +3,12 @@ what each one says about itself."""
 
 import datetime
 
-import django
 import pytest
 from django.utils import translation
 from playwright.sync_api import Locator
 
 from django_admin_kit.fields import ControlField, FieldChoice
+from helpers import BLANK_CHOICE
 from project.shop.models import Category, Feed, Product
 
 # The product form as the admin lays it out: the model's fields, then the rendered-only
@@ -24,10 +24,6 @@ FIELDS = [
     "category",
     "price_with_tax",
 ]
-
-# The option a select shows for no choice. Django 6.1 reworded it; the package reports
-# what the admin renders, so the suite proves the reader on both wordings.
-BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
 
 # The help the product form shows with three of its fields, as the user reads it. The
 # model gives the quantity's help markup, which the user doesn't see.
@@ -340,7 +336,7 @@ def test_a_select_with_nothing_chosen_reads_as_the_blank_choice(admin_ui, produc
 
     page = admin_ui.edit(product)
 
-    assert page.fields["category"].value == BLANK
+    assert page.fields["category"].value == BLANK_CHOICE
 
 
 def test_a_nullable_boolean_is_a_select_and_reads_as_its_choice(admin_ui, product_editor, released):
@@ -418,7 +414,7 @@ def test_the_add_page_starts_with_the_initial_values(admin_ui, superuser):
     assert page.fields["is_active"].value is True
     assert page.fields["featured"].value == ("unknown", "Unknown")
     assert page.fields["released_on"].value == ""
-    assert page.fields["category"].value == BLANK
+    assert page.fields["category"].value == BLANK_CHOICE
     assert page.fields["price_with_tax"].value == "(none)"
 
 
@@ -551,7 +547,7 @@ def test_a_select_offers_its_choices_in_order_with_the_blank_one(admin_ui, super
 
     page = admin_ui.create(Product)
 
-    assert page.fields["category"].choices == [BLANK, (str(category.pk), "Tools")]
+    assert page.fields["category"].choices == [BLANK_CHOICE, (str(category.pk), "Tools")]
 
 
 def test_a_nullable_boolean_offers_its_three_choices(admin_ui, superuser):

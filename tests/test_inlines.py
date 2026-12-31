@@ -3,10 +3,10 @@ fields, addressed by the prefix they post, in the order the admin shows them."""
 
 import datetime
 
-import django
 import pytest
 
 from django_admin_kit.pages import PagePopulationMode
+from helpers import BLANK_CHOICE
 from project.shop.admin import (
     AutocompleteLineInline,
     CollapsedOrderLineInline,
@@ -28,11 +28,8 @@ PREFIXES = ["lines", "delivery_set"]
 # least (`min_num`) and one more (`extra`). The deliveries show Django's default `extra`.
 EMPTY_FORMS = [("lines", 2), ("delivery_set", 3)]
 
-# The blank option Django puts first in a select.
-BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
-
 # What an empty order line form shows before anything is filled in.
-EMPTY_ORDER_LINE = {"product": BLANK, "quantity": "1", "note": "", "stock": "-"}
+EMPTY_ORDER_LINE = {"product": BLANK_CHOICE, "quantity": "1", "note": "", "stock": "-"}
 
 # What an empty delivery form shows before anything is filled in.
 EMPTY_DELIVERY = {
@@ -723,7 +720,10 @@ def test_populating_one_stacked_form_leaves_the_others_as_the_page_rendered_them
     ("mode", "filled"),
     [
         (PagePopulationMode.REQUIRED, {"product": "Widget", "quantity": "4", "note": ""}),
-        (PagePopulationMode.OPTIONAL, {"product": BLANK[1], "quantity": "1", "note": "Gift"}),
+        (
+            PagePopulationMode.OPTIONAL,
+            {"product": BLANK_CHOICE[1], "quantity": "1", "note": "Gift"},
+        ),
         (PagePopulationMode.ALL, {"product": "Widget", "quantity": "4", "note": "Gift"}),
         ("required", {"product": "Widget", "quantity": "4", "note": ""}),
     ],

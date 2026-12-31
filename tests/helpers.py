@@ -1,4 +1,11 @@
-"""Helpers several test modules share. Fixtures go in `conftest.py`; these are plain functions."""
+"""Helpers several test modules share. Fixtures go in `conftest.py`; these are plain functions
+and constants."""
+
+import django
+
+# The option a select shows for no choice. Django 6.1 reworded it, and the package reports what
+# the admin renders, so the suite proves the reader on both wordings.
+BLANK_CHOICE = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
 
 
 def collect_page_loads(page):

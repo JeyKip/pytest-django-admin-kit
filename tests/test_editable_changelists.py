@@ -1,16 +1,13 @@
 """The cells a changelist lets the user edit in place, the ones its admin's `list_editable` names,
 read through the widget classes as a form's fields are."""
 
-import django
 import pytest
 
 from django_admin_kit.fields import ControlField, FieldChoice
 from django_admin_kit.rows import ChangelistField, RowFields
+from helpers import BLANK_CHOICE
 from project.shop.admin import ProductAdmin
 from project.shop.models import Product
-
-# The blank option of a select, which Django 6.1 labels differently.
-BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
 
 # The editable columns of the product changelist, in the order it shows them.
 EDITABLE_COLUMNS = ["sku", "price", "is_active", "released_on", "category"]
@@ -96,7 +93,7 @@ def test_an_editable_relation_reads_the_option_chosen(admin_ui, superuser, relea
 
     field = page.rows[0].form.fields["category"]
     assert field.value == FieldChoice(str(category.pk), "Tools")
-    assert field.choices == [BLANK, (str(category.pk), "Tools")]
+    assert field.choices == [BLANK_CHOICE, (str(category.pk), "Tools")]
 
 
 @pytest.mark.usefixtures("editable_product_changelist")

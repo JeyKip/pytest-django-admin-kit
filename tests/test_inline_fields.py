@@ -3,10 +3,10 @@ by their name without the form's prefix."""
 
 import datetime
 
-import django
 import pytest
 
 from django_admin_kit.normalize import Normalizers
+from helpers import BLANK_CHOICE
 from project.shop import rules
 from project.shop.admin import (
     CollapsedOrderLineInline,
@@ -31,9 +31,6 @@ FIELDS = ["address", "shipped_on", "service", "tracking", "signed_by"]
 # The tabular inline of an order, which edits its lines, and the fields of its form.
 LINES = "lines"
 LINE_FIELDS = ["product", "quantity", "note", "stock"]
-
-# The blank option Django puts first in a select.
-BLANK = ("", "- Select an option -" if django.VERSION >= (6, 1) else "---------")
 
 # Rules that say which rule read a value, for the tests about rendered-only fields.
 TAGGED = Normalizers(
@@ -324,7 +321,7 @@ def test_a_tabular_field_reads_what_its_control_holds(
 
     fields = page.inlines[LINES].forms[0].fields
     assert fields["product"].value == (str(product.pk), "Widget")
-    assert fields["product"].choices == [BLANK, (str(product.pk), "Widget")]
+    assert fields["product"].choices == [BLANK_CHOICE, (str(product.pk), "Widget")]
     assert fields["quantity"].value == "2"
     assert fields["note"].value == "Gift"
 
