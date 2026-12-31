@@ -17,7 +17,7 @@ from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import Locator, Page
 
 from ._html import css_classes
-from .fields import ControlField
+from .fields import ControlField, _populate
 from .normalize import Normalizers
 from .rendered import Link, RenderedValue, display_text
 from .urls import AdminUrls, model_admin
@@ -307,6 +307,17 @@ class RowForm:
         Asking for a column that isn't editable raises ``KeyError`` listing the ones that are.
         """
         return self._fields
+
+    def populate(self, source: Any = None, /, **values: Any) -> None:
+        """Fill the row's editable cells from ``source``, from ``values``, or from both, by the
+        rules of ``FormPage.populate``. Nothing is saved until ``ChangelistPage.save()``.
+
+        ``source`` is a dictionary read by column name, or any object read by attribute, such
+        as an instance of the changelist's model. A keyword wins over the source for its
+        column, and a name the row has no editable cell for fills nothing. There is no ``mode``,
+        since the changelist doesn't show which cells are required.
+        """
+        _populate(self._fields, source, values)
 
     def __repr__(self) -> str:
         return f"RowForm({list(self._fields)!r})"

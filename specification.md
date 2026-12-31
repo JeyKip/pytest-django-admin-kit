@@ -1399,6 +1399,29 @@ column as required and draws no help, and only a rejected save shows that a cell
 `form.fields` is a `RowFields`, a plain dict like `page.fields`, and asking it for a column that
 isn't editable raises `KeyError` listing the ones that are. (done)
 
+A cell's field is filled with `fill()`, as a form's field is, and `form.populate()` fills a row's
+cells by the rules of `FormPage.populate` (section 10): a dictionary read by column name or any
+object read by attribute, with keywords winning over it, and names the row has no editable cell
+for left alone. It takes no `mode`, since the changelist doesn't show which cells are required.
+Nothing reaches the database until `page.save()` clicks the changelist's "Save" button, which
+saves every row's cells at once and returns a `SubmissionResult`. The admin shows the changelist
+again either way, so the result's page is the same page object. The button is drawn only on a
+changelist with editable cells and rows to show, so on any other `save()` raises `LookupError`
+and clicks nothing:
+
+```python
+page.rows[0].form.fields["price"].fill("12.50")                  # done
+page.rows[1].form.populate({"price": "3.00"}, is_active=False)   # done
+
+result = page.save()                                             # done
+assert result.success                                            # done
+assert result.page.messages == [
+    ("success", "2 products were changed successfully.")
+]                                                                # done
+```
+
+A filled cell reads, and matches, what its control holds before it is saved. (done)
+
 ---
 
 # 9. Changelist Row Matching (done)

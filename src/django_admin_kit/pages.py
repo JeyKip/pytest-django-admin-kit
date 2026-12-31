@@ -30,7 +30,7 @@ from .actions import ChangelistActions
 from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
 from .dates import DateHierarchy, _draws_date_hierarchy
 from .errors import ValidationErrors
-from .fields import Fields, Fieldset, _FieldCategoriesMixin, _populate
+from .fields import Fields, Fieldset, _FieldCategoriesMixin, _fields_in_mode, _populate
 
 # Users import the mode from this module, as they did before it moved to the fields module.
 # The "as" form tells type checkers that it is still public here.
@@ -581,6 +581,22 @@ class ChangelistPage(ModelPage):
         form = rows[0].form if rows else None
         return [] if form is None else list(form.fields)
 
+    def save(self) -> SubmissionResult:
+        """Click the changelist's "Save" button, which saves every row's editable cells, and
+        wait for the next page.
+
+        The admin draws the button only on a changelist with editable cells and rows to show,
+        so any other one raises ``LookupError`` and nothing is clicked. The admin shows the
+        changelist again whether it accepts the cells or rejects them, so the result's page is
+        this same object.
+        """
+        button = self._shown().locator('#changelist-form input[name="_save"]')
+        if not button.count():
+            raise LookupError("The changelist has no editable cells to save.")
+        with self._page.expect_navigation() as navigation:
+            button.click()
+        return self._submitted(navigation.value)
+
     def contains(self, pattern: Any) -> bool:
         """Whether some row matches ``pattern``, a cell pattern per column in order,
         or ``ANY_ROW``.
@@ -1078,7 +1094,7 @@ class FormPage(_FieldCategoriesMixin, ModelPage):
         the order the form shows them, and a field the user may only read is passed
         over, as is one the admin renders hidden.
         """
-        _populate(self.fields, source, mode, values)
+        _populate(_fields_in_mode(self.fields, mode), source, values)
 
     def submit(self, action: str) -> SubmissionResult:
         """Click the button that posts ``action``, and wait for the next page.

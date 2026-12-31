@@ -24,6 +24,7 @@ from .fields import (
     PagePopulationMode,
     _field_names,
     _FieldCategoriesMixin,
+    _fields_in_mode,
     _populate,
     _TabularField,
 )
@@ -331,7 +332,7 @@ class InlineForm(_FieldCategoriesMixin):
         field. ``mode`` narrows the fields filled to the required or the optional ones. A field
         the user may only read is passed over.
         """
-        _populate(self.fields, source, mode, values)
+        _populate(_fields_in_mode(self.fields, mode), source, values)
 
     @property
     def can_delete(self) -> bool:

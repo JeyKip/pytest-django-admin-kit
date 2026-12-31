@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Drill down a changelist's date hierarchy with `drill_down()`, and go back up one level with `back()` while `can_go_back` says the bar offers it.
 - Add `ControlField` to `django_admin_kit.fields`, the base class of `FormField` that the widget classes now take. A widget subclass that annotates its argument as `FormField` annotates `ControlField` instead, or mypy reports the override.
 - Read the editable cells of a changelist with `list_editable`: `page.editable_columns` names their columns, and `row.form.fields` holds a row's cells by column name as `ChangelistField`s, read through the widget classes, with `row.form` `None` without any.
+- Fill a changelist row's editable cells with `field.fill()` or `row.form.populate()`, which takes no `mode`, and save every row at once with `page.save()`.
 
 ### Fixed
 

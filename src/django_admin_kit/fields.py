@@ -667,27 +667,29 @@ class _FieldCategoriesMixin:
         return {name for name, field in self.fields.items() if field.editable}
 
 
-def _populate(
-    fields: Fields, source: Any, mode: PagePopulationMode, values: dict[str, Any]
-) -> None:
-    """Fill ``fields`` from ``source`` and ``values``, as ``FormPage.populate`` describes it.
+def _populate(fields: Mapping[str, ControlField], source: Any, values: dict[str, Any]) -> None:
+    """Fill ``fields`` from ``source`` and ``values``, as ``FormPage.populate`` describes it,
+    passing over a field the user may only read.
 
-    The page's own form and an inline form both fill their fields this way.
+    Every form fills its fields this way: a page's and an inline form's the ones in the mode
+    asked for, and a changelist row's all of them.
     """
-    wanted = PagePopulationMode(mode)
     for name, field in fields.items():
-        if not _should_populate(field, wanted):
+        if not field.editable:
             continue
         value = values[name] if name in values else _value_of(source, name)
         if value is not _NOTHING:
             field.fill(value)
 
 
-def _should_populate(field: FormField, mode: PagePopulationMode) -> bool:
-    """Whether populating a form in ``mode`` fills ``field``. A field the user may only read is
-    never filled."""
-    if not field.editable:
-        return False
+def _fields_in_mode(fields: Fields, mode: PagePopulationMode) -> Fields:
+    """The ``fields`` that populating a form in ``mode`` fills, in the same order."""
+    wanted = PagePopulationMode(mode)
+    return Fields((name, field) for name, field in fields.items() if _in_mode(field, wanted))
+
+
+def _in_mode(field: FormField, mode: PagePopulationMode) -> bool:
+    """Whether populating a form in ``mode`` fills ``field``, when the user may fill it."""
     if mode is PagePopulationMode.REQUIRED:
         return field.required
     if mode is PagePopulationMode.OPTIONAL:

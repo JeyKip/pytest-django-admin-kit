@@ -339,6 +339,18 @@ assert page.rows[0].form.fields["price"].value == "10.00"
 The changelist shows no help and doesn't mark the required columns, so a cell's field has no
 `required` or `help_text`.
 
+A cell is filled with `fill()`, and `row.form.populate()` fills a row's cells from a dictionary or
+an object, as a form's `populate()` does but without a `mode`. `page.save()` saves every row at
+once, and raises `LookupError` on a changelist with no editable cells to save.
+
+```python
+page.rows[0].form.fields["price"].fill("12.50")
+page.rows[1].form.populate({"price": "3.00"}, is_active=False)
+
+result = page.save()
+assert result.page.messages == [("success", "2 products were changed successfully.")]
+```
+
 **Reading form fields.** The create and edit pages list their fields by name, in the order the
 admin presents them, whether the user may fill them or only read them. A field the admin renders
 hidden is not shown, so it is not listed. Whether a field is required is read the way the user

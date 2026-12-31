@@ -1,6 +1,9 @@
 """The cells a changelist lets the user edit in place, the ones its admin's `list_editable` names,
 read through the widget classes as a form's fields are."""
 
+import datetime
+from decimal import Decimal
+
 import pytest
 
 from django_admin_kit.fields import ControlField, FieldChoice
@@ -20,6 +23,18 @@ CELL_VALUES = {
     "a checkbox": ("is_active", True),
     "a date input": ("released_on", "2026-01-15"),
 }
+
+# A new value for each of the widget product's editable cells that shows one as text or as a
+# checkbox: what is filled in, then what the cell reads and what the database stores after saving.
+FILLED_VALUES = {
+    "a text input": ("sku", "SKU-9", "SKU-9", "SKU-9"),
+    "a number input": ("price", "12.50", "12.50", Decimal("12.50")),
+    "a checkbox": ("is_active", False, False, False),
+    "a date input": ("released_on", "2026-02-01", "2026-02-01", datetime.date(2026, 2, 1)),
+}
+
+# What the admin says after saving the cells of one row.
+ONE_ROW_SAVED = "1 product was changed successfully."
 
 
 @pytest.fixture
@@ -213,3 +228,153 @@ def test_a_failed_match_shows_what_the_editable_cells_hold(admin_ui, superuser, 
             "    {'sku': 'SKU-1', 'price': '10.00'}",
         ]
     )
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+@pytest.mark.parametrize(
+    ("column", "filled", "read", "stored"), FILLED_VALUES.values(), ids=FILLED_VALUES.keys()
+)
+def test_a_filled_cell_is_saved_to_its_record(
+    admin_ui, superuser, widget_product, column, filled, read, stored
+):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.fields[column].fill(filled)
+    result = page.save()
+
+    assert result.success
+    assert result.page is page
+    assert result.page.messages == [("success", ONE_ROW_SAVED)]
+    assert page.rows[0][column].value == read
+    widget_product.refresh_from_db()
+    assert getattr(widget_product, column) == stored
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_a_filled_relation_is_saved_to_its_record(
+    admin_ui, superuser, released_product, toys_category
+):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.fields["category"].fill(toys_category.pk)
+    page.save()
+
+    assert page.rows[0]["category"].value == FieldChoice(str(toys_category.pk), "Toys")
+    released_product.refresh_from_db()
+    assert released_product.category == toys_category
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_a_filled_cell_matches_before_it_is_saved(admin_ui, superuser, widget_product):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.fields["price"].fill("12.50")
+
+    assert page.contains({"name": "Widget", "price": "12.50"})
+    widget_product.refresh_from_db()
+    assert widget_product.price == Decimal("10.00")
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_saving_updates_every_row_filled(admin_ui, superuser, products):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.populate(price="1.00")
+    page.rows[2].form.populate({"price": "3.00", "is_active": False})
+    result = page.save()
+
+    assert result.page.messages == [("success", "2 products were changed successfully.")]
+    assert page.match(
+        [
+            {"name": "Bolt", "price": "1.00", "is_active": True},
+            {"name": "Nut", "price": "10.00", "is_active": True},
+            {"name": "Washer", "price": "3.00", "is_active": False},
+        ]
+    )
+    stored = list(Product.objects.values_list("name", "price", "is_active"))
+    assert stored == [
+        ("Bolt", Decimal("1.00"), True),
+        ("Nut", Decimal("10.00"), True),
+        ("Washer", Decimal("3.00"), False),
+    ]
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_populating_a_row_reads_its_source_by_column_name_and_a_keyword_wins(
+    admin_ui, superuser, widget_product
+):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.populate({"sku": "SKU-9", "price": "12.50"}, price="15.00")
+    page.save()
+
+    widget_product.refresh_from_db()
+    assert widget_product.sku == "SKU-9"
+    assert widget_product.price == Decimal("15.00")
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_populating_a_row_leaves_a_column_that_is_not_editable_alone(
+    admin_ui, superuser, widget_product
+):
+    """The SKU is saved, so the row was filled and only the read-only name was passed over."""
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    page.rows[0].form.populate({"name": "Gadget", "sku": "SKU-9"})
+    page.save()
+
+    widget_product.refresh_from_db()
+    assert widget_product.name == "Widget"
+    assert widget_product.sku == "SKU-9"
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_populating_a_row_from_an_instance_reads_it_by_attribute(
+    admin_ui, superuser, widget_product, tools_category
+):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    source = Product(
+        sku="SKU-9",
+        price=Decimal("12.50"),
+        is_active=False,
+        released_on=datetime.date(2026, 2, 1),
+        category=tools_category,
+    )
+    page.rows[0].form.populate(source)
+    page.save()
+
+    assert page.rows[0].form.fields["category"].value == FieldChoice(
+        str(tools_category.pk), "Tools"
+    )
+    widget_product.refresh_from_db()
+    assert widget_product.sku == "SKU-9"
+    assert widget_product.price == Decimal("12.50")
+    assert widget_product.is_active is False
+    assert widget_product.released_on == datetime.date(2026, 2, 1)
+    assert widget_product.category == tools_category
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    ["widget_product", "editable_product_changelist"],
+    ids=["without list_editable", "without rows"],
+)
+def test_a_changelist_without_editable_cells_to_save_refuses_to_save(
+    request, admin_ui, superuser, fixture
+):
+    request.getfixturevalue(fixture)
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    with pytest.raises(LookupError) as raised:
+        page.save()
+
+    assert str(raised.value) == "The changelist has no editable cells to save."
