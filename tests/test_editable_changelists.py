@@ -30,7 +30,7 @@ def editable_product_changelist(monkeypatch):
     monkeypatch.setattr(ProductAdmin, "list_editable", tuple(EDITABLE_COLUMNS))
 
 
-def test_a_changelist_without_list_editable_has_no_row_form(admin_ui, superuser, product):
+def test_a_changelist_without_list_editable_has_no_row_form(admin_ui, superuser, widget_product):
     admin_ui.login(superuser)
 
     page = admin_ui.list(Product)
@@ -40,7 +40,7 @@ def test_a_changelist_without_list_editable_has_no_row_form(admin_ui, superuser,
 
 
 @pytest.mark.usefixtures("editable_product_changelist")
-def test_the_editable_columns_are_listed_in_the_order_shown(admin_ui, superuser, product):
+def test_the_editable_columns_are_listed_in_the_order_shown(admin_ui, superuser, widget_product):
     admin_ui.login(superuser)
 
     page = admin_ui.list(Product)
@@ -61,7 +61,7 @@ def test_an_empty_changelist_has_no_editable_columns(admin_ui, superuser):
 
 
 @pytest.mark.usefixtures("editable_product_changelist")
-def test_a_viewer_gets_no_row_form(admin_ui, product_viewer, product):
+def test_a_viewer_gets_no_row_form(admin_ui, product_viewer, widget_product):
     """Django draws the controls only for a user who may change the records."""
     admin_ui.login(product_viewer)
 
@@ -74,7 +74,7 @@ def test_a_viewer_gets_no_row_form(admin_ui, product_viewer, product):
 @pytest.mark.usefixtures("editable_product_changelist")
 @pytest.mark.parametrize(("column", "expected"), CELL_VALUES.values(), ids=CELL_VALUES.keys())
 def test_an_editable_cell_reads_what_its_control_holds(
-    admin_ui, superuser, released, column, expected
+    admin_ui, superuser, released_product, column, expected
 ):
     admin_ui.login(superuser)
 
@@ -86,14 +86,16 @@ def test_an_editable_cell_reads_what_its_control_holds(
 
 
 @pytest.mark.usefixtures("editable_product_changelist")
-def test_an_editable_relation_reads_the_option_chosen(admin_ui, superuser, released, category):
+def test_an_editable_relation_reads_the_option_chosen(
+    admin_ui, superuser, released_product, tools_category
+):
     admin_ui.login(superuser)
 
     page = admin_ui.list(Product)
 
     field = page.rows[0].form.fields["category"]
-    assert field.value == FieldChoice(str(category.pk), "Tools")
-    assert field.choices == [BLANK_CHOICE, (str(category.pk), "Tools")]
+    assert field.value == FieldChoice(str(tools_category.pk), "Tools")
+    assert field.choices == [BLANK_CHOICE, (str(tools_category.pk), "Tools")]
 
 
 @pytest.mark.usefixtures("editable_product_changelist")
@@ -116,7 +118,7 @@ def test_an_editable_cell_is_named_by_its_column_and_posts_with_its_row(
 
 
 @pytest.mark.usefixtures("editable_product_changelist")
-def test_an_editable_cell_has_no_required_or_help_text(admin_ui, superuser, product):
+def test_an_editable_cell_has_no_required_or_help_text(admin_ui, superuser, widget_product):
     """The changelist shows neither, so the field has neither to read."""
     admin_ui.login(superuser)
 
@@ -130,7 +132,7 @@ def test_an_editable_cell_has_no_required_or_help_text(admin_ui, superuser, prod
 
 
 @pytest.mark.usefixtures("editable_product_changelist")
-def test_a_row_form_refuses_a_column_that_is_not_editable(admin_ui, superuser, product):
+def test_a_row_form_refuses_a_column_that_is_not_editable(admin_ui, superuser, widget_product):
     admin_ui.login(superuser)
 
     page = admin_ui.list(Product)

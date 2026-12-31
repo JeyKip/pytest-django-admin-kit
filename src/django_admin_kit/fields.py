@@ -17,6 +17,7 @@ from django.db.models import Model
 from django.utils import translation
 from playwright.sync_api import Locator
 
+from ._html import css_classes
 from .normalize import Normalizers
 from .rendered import Link, RenderedValue, text_of
 
@@ -353,7 +354,7 @@ class ControlField:
         field's.
         """
         found = self._element.locator(selector).all()
-        if "fieldBox" in (self._element.get_attribute("class") or "").split():
+        if "fieldBox" in css_classes(self._element):
             wrapper = self._element.locator("xpath=..")
             found = wrapper.locator(f":scope > {selector}").all() + found
         return found
@@ -396,7 +397,7 @@ class FormField(ControlField):
         way the user sees it. A field the user may only read is never required.
         """
         self._check()
-        return "required" in (self._label.get_attribute("class") or "").split()
+        return "required" in css_classes(self._label)
 
     @property
     def help_text(self) -> str:
@@ -512,7 +513,7 @@ class Fieldset:
         for row in self._element.locator(".form-row").all():
             boxes = [row] if len(_field_names(row)) == 1 else row.locator(".fieldBox").all()
             for box in boxes:
-                if "hidden" in (box.get_attribute("class") or "").split():
+                if "hidden" in css_classes(box):
                     continue
                 for name in _field_names(box):
                     fields[name] = FormField(
@@ -715,5 +716,5 @@ def _value_of(source: Any, name: str) -> Any:
 def _field_names(element: Locator) -> list[str]:
     # A field's box carries one `field-<name>` class; a line with several fields
     # carries all of theirs. For example, class="form-row field-sku field-price".
-    classes = (element.get_attribute("class") or "").split()
+    classes = css_classes(element)
     return [c[len("field-") :] for c in classes if c.startswith("field-")]

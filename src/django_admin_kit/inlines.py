@@ -16,6 +16,7 @@ from django.db.models import Model
 from django.db.models.fields.reverse_related import ForeignObjectRel
 from playwright.sync_api import Locator
 
+from ._html import css_classes
 from .errors import FormErrors
 from .fields import (
     Fields,
@@ -400,7 +401,7 @@ class _TabularInlineForm(InlineForm):
         headers = self._element.locator("xpath=ancestor::table[1]/thead/tr/th")
         fields = Fields()
         for position, cell in enumerate(self._element.locator(":scope > td").all()):
-            if "hidden" in (cell.get_attribute("class") or "").split():
+            if "hidden" in css_classes(cell):
                 continue
             for name in _field_names(cell):
                 fields[name] = _TabularField(

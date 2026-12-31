@@ -25,7 +25,7 @@ from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import Locator, Page, Response
 
 from . import matching
-from ._html import class_suffix, stripped_text
+from ._html import class_suffix, css_classes, stripped_text
 from .actions import ChangelistActions
 from .columns import ChangelistColumn, SortDirection, _sort_state, _sortable
 from .dates import DateHierarchy, _draws_date_hierarchy
@@ -554,7 +554,7 @@ class ChangelistPage(ModelPage):
         columns = self.columns
         page = self._shown()
         elements = page.locator("#result_list tbody tr").all()
-        language = page.locator("html").get_attribute("lang") or ""
+        language = _language(page)
         return [
             Row(
                 element,
@@ -963,9 +963,7 @@ class FormPage(_FieldCategoriesMixin, ModelPage):
         # The form's own fieldsets are direct children of the form's one div, which
         # leaves out the inline formsets next to them.
         page = self._shown()
-        # The admin says which language it rendered the page in, and the fields need
-        # it to know what the form put after each label.
-        language = page.locator("html").get_attribute("lang") or ""
+        language = _language(page)
         admin = model_admin(self._tools.urls.site, self._model)
         return [
             Fieldset(
@@ -986,7 +984,7 @@ class FormPage(_FieldCategoriesMixin, ModelPage):
         post, in the order the admin shows them. A form without inlines has none.
         """
         page = self._shown()
-        language = page.locator("html").get_attribute("lang") or ""
+        language = _language(page)
         admin = model_admin(self._tools.urls.site, self._model)
         inlines = Inlines()
         # Each inline is a group the admin gives the id "<prefix>-group".
@@ -1326,6 +1324,12 @@ _MODEL_PAGES: dict[str, tuple[type[ModelPage], ...]] = {
 }
 
 
+def _language(page: Page) -> str:
+    """The language the admin says it rendered ``page`` in. Fields need it to know what the
+    form put after each label."""
+    return page.locator("html").get_attribute("lang") or ""
+
+
 def _page_at(page: Page, status_code: int, tools: PageTools) -> AdminPage:
     """A page object for the page the browser is on.
 
@@ -1378,7 +1382,7 @@ def _is_kind(page: Page, kind: str | None) -> bool:
     matches any page."""
     if kind is None:
         return True
-    return kind in (page.locator("body").get_attribute("class") or "").split()
+    return kind in css_classes(page.locator("body"))
 
 
 def _own_text(item: Locator) -> str:

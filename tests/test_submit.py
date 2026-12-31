@@ -1,7 +1,6 @@
 """Submitting a create or edit page: whether the admin accepted it, where it sent the user,
 and the page the browser shows afterwards."""
 
-import datetime
 from urllib.parse import urlsplit
 
 import pytest
@@ -16,19 +15,12 @@ from django_admin_kit.pages import (
     IndexPage,
     LoginPage,
 )
+from helpers import REQUIRED_PRODUCT_VALUES
 from project.shop.models import Feed, Product
 
 # A page without a form, standing in for a confirmation page that a project's
 # `response_add` might render instead of redirecting.
 INTERMEDIATE = "<html><body><div id='content'><h1>Are you sure?</h1></div></body></html>"
-
-# Every field the product form requires, so the admin accepts the save.
-WIDGET = {
-    "name": "Widget",
-    "sku": "SKU-1",
-    "price": "10.00",
-    "released_on": datetime.date(2026, 1, 15),
-}
 
 
 # Every way of reading a create or edit page, by what it reads.
@@ -91,7 +83,7 @@ def filled(admin_ui, superuser):
     """A create page with a valid product, not yet saved."""
     admin_ui.login(superuser)
     page = admin_ui.create(Product)
-    page.populate(WIDGET)
+    page.populate(REQUIRED_PRODUCT_VALUES)
     return page
 
 
@@ -125,11 +117,11 @@ def refreshing(admin_ui, superuser, feed):
 
 
 @pytest.fixture
-def renaming(admin_ui, superuser, released):
+def renaming(admin_ui, superuser, released_product):
     """The released product's edit page with a new name filled in. The released product,
     because the form requires a release date."""
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.populate(name="Gadget")
     return page
 
@@ -149,17 +141,17 @@ def test_an_accepted_save_carries_the_changelist_it_led_to(saved):
     assert saved.page.count == 1
 
 
-def test_an_edit_page_saves_a_new_value(admin_ui, superuser, released):
+def test_an_edit_page_saves_a_new_value(admin_ui, superuser, released_product):
     """Uses the released product, because the form requires a release date."""
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.populate(name="Gadget")
 
     result = page.save()
 
     assert result.success
-    released.refresh_from_db()
-    assert released.name == "Gadget"
+    released_product.refresh_from_db()
+    assert released_product.name == "Gadget"
 
 
 def test_a_rejected_save_is_no_success_and_stores_nothing(rejected):
@@ -207,7 +199,7 @@ def test_another_kind_of_page_at_the_same_address_is_a_plain_admin_page(admin_ui
 def test_a_save_by_a_user_who_may_not_view_the_list_leads_to_the_index(admin_ui, product_adder):
     admin_ui.login(product_adder)
     page = admin_ui.create(Product)
-    page.populate(WIDGET)
+    page.populate(REQUIRED_PRODUCT_VALUES)
 
     result = page.save()
 
@@ -229,7 +221,7 @@ def test_a_save_after_the_session_ended_leads_to_the_login_page(admin_ui, filled
 def test_an_action_the_page_does_not_offer_submits_nothing(admin_ui, superuser):
     admin_ui.login(superuser)
     page = admin_ui.create(Product)
-    page.populate(WIDGET)
+    page.populate(REQUIRED_PRODUCT_VALUES)
 
     with pytest.raises(LookupError) as failure:
         page.submit("_approve")
@@ -240,9 +232,11 @@ def test_an_action_the_page_does_not_offer_submits_nothing(admin_ui, superuser):
     assert not Product.objects.exists()
 
 
-def test_saving_a_page_that_offers_no_save_names_no_actions(admin_ui, product_viewer, product):
+def test_saving_a_page_that_offers_no_save_names_no_actions(
+    admin_ui, product_viewer, widget_product
+):
     admin_ui.login(product_viewer)
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     with pytest.raises(LookupError) as failure:
         page.save()
@@ -250,11 +244,11 @@ def test_saving_a_page_that_offers_no_save_names_no_actions(admin_ui, product_vi
     assert str(failure.value) == "The page offers no action '_save'. Actions: none."
 
 
-def test_continuing_on_an_edit_page_is_redirected_back_to_it(admin_ui, released, renaming):
+def test_continuing_on_an_edit_page_is_redirected_back_to_it(admin_ui, released_product, renaming):
     result = renaming.save_and_continue()
 
     assert result.success
-    assert result.redirected_to(admin_ui.url.edit(released))
+    assert result.redirected_to(admin_ui.url.edit(released_product))
 
 
 def test_continuing_on_an_edit_page_carries_the_same_page(renaming):
@@ -298,9 +292,9 @@ def test_adding_another_carries_the_same_page_now_empty(filled):
     assert filled.fields["name"].value == ""
 
 
-def test_a_user_who_may_not_add_cannot_add_another(admin_ui, product_editor, product):
+def test_a_user_who_may_not_add_cannot_add_another(admin_ui, product_editor, widget_product):
     admin_ui.login(product_editor)
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     with pytest.raises(LookupError) as failure:
         page.save_and_add_another()
@@ -336,9 +330,11 @@ def test_saving_as_new_is_redirected_to_the_copys_edit_page(admin_ui, superuser,
     assert isinstance(result.page, EditPage)
 
 
-def test_an_admin_that_does_not_copy_records_offers_no_save_as_new(admin_ui, superuser, product):
+def test_an_admin_that_does_not_copy_records_offers_no_save_as_new(
+    admin_ui, superuser, widget_product
+):
     admin_ui.login(superuser)
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     with pytest.raises(LookupError) as failure:
         page.save_as_new()
@@ -403,7 +399,7 @@ def test_a_save_that_leads_to_the_index_is_redirected_to_the_index(admin_ui, pro
     """The product adder may not view the changelist, so the admin sends them to the index."""
     admin_ui.login(product_adder)
     page = admin_ui.create(Product)
-    page.populate(WIDGET)
+    page.populate(REQUIRED_PRODUCT_VALUES)
 
     result = page.save()
 
@@ -414,8 +410,8 @@ def test_adding_another_is_redirected_to_the_create_page(filled):
     assert filled.save_and_add_another().redirected_to_create(Product)
 
 
-def test_continuing_is_redirected_to_the_edit_page(released, renaming):
-    assert renaming.save_and_continue().redirected_to_edit(released)
+def test_continuing_is_redirected_to_the_edit_page(released_product, renaming):
+    assert renaming.save_and_continue().redirected_to_edit(released_product)
 
 
 def test_a_rejected_save_is_not_redirected_to_the_create_page_it_is_on(rejected):

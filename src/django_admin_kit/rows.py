@@ -16,6 +16,7 @@ from django.urls import Resolver404, resolve
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import Locator, Page
 
+from ._html import css_classes
 from .fields import ControlField
 from .normalize import Normalizers
 from .rendered import RenderedValue, display_text
@@ -263,7 +264,7 @@ class Row:
         # checkbox Django adds for actions is skipped, as the headers skip its
         # header cell.
         cells = self._element.locator(":scope > th, :scope > td").all()
-        return [cell for cell in cells if "action-checkbox" not in _classes(cell)]
+        return [cell for cell in cells if "action-checkbox" not in css_classes(cell)]
 
     def _header(self, column: str) -> Locator:
         """The heading over ``column``, in the table the row is in."""
@@ -333,7 +334,3 @@ def _has_control(cell: Locator, html_name: str) -> bool:
     """Whether ``cell`` holds a control that posts as ``html_name``. Some controls add to the
     name, such as ``_0`` for the date of a date and time."""
     return cell.locator(f'[name="{html_name}"], [name^="{html_name}_"]').count() > 0
-
-
-def _classes(element: Locator) -> list[str]:
-    return (element.get_attribute("class") or "").split()

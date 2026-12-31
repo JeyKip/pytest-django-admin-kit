@@ -35,7 +35,7 @@ OPTIONAL = ("is_active", "featured", "category")
 
 
 @pytest.fixture
-def data(category):
+def data(tools_category):
     """A value for every editable field of the product form, so a mode is what decides
     which of them are filled rather than what the data happens to hold."""
     return {
@@ -46,12 +46,12 @@ def data(category):
         "released_on": datetime.date(2026, 1, 15),
         "is_active": False,
         "featured": True,
-        "category": str(category.pk),
+        "category": str(tools_category.pk),
     }
 
 
 @pytest.fixture
-def filled(category):
+def filled(tools_category):
     """What `data` puts into each field, read back as the page shows it."""
     return {
         "name": "Widget",
@@ -61,7 +61,7 @@ def filled(category):
         "released_on": "2026-01-15",
         "is_active": False,
         "featured": YES,
-        "category": (str(category.pk), "Tools"),
+        "category": (str(tools_category.pk), "Tools"),
     }
 
 
@@ -138,16 +138,16 @@ def test_a_checkbox_follows_the_truth_of_what_it_is_given(admin_ui, superuser, v
     assert page.fields["is_active"].value is checked
 
 
-def test_a_select_takes_the_value_of_one_of_its_options(admin_ui, superuser, category):
+def test_a_select_takes_the_value_of_one_of_its_options(admin_ui, superuser, tools_category):
     admin_ui.login(superuser)
 
     page = admin_ui.create(Product)
-    page.fields["category"].fill(str(category.pk))
+    page.fields["category"].fill(str(tools_category.pk))
 
-    assert page.fields["category"].value == (str(category.pk), "Tools")
+    assert page.fields["category"].value == (str(tools_category.pk), "Tools")
 
 
-def test_a_select_takes_a_choice_it_offers(admin_ui, superuser, category):
+def test_a_select_takes_a_choice_it_offers(admin_ui, superuser, tools_category):
     """What `choices` gives back goes straight back in, without taking it apart."""
     admin_ui.login(superuser)
 
@@ -155,15 +155,15 @@ def test_a_select_takes_a_choice_it_offers(admin_ui, superuser, category):
     tools = page.fields["category"].choices[-1]
     page.fields["category"].fill(tools)
 
-    assert tools == FieldChoice(str(category.pk), "Tools")
+    assert tools == FieldChoice(str(tools_category.pk), "Tools")
     assert page.fields["category"].value == tools
 
 
-def test_a_select_is_put_back_to_its_blank_option_by_none(admin_ui, superuser, category):
+def test_a_select_is_put_back_to_its_blank_option_by_none(admin_ui, superuser, tools_category):
     admin_ui.login(superuser)
 
     page = admin_ui.create(Product)
-    page.fields["category"].fill(str(category.pk))
+    page.fields["category"].fill(str(tools_category.pk))
     page.fields["category"].fill(None)
 
     assert page.fields["category"].value == BLANK_CHOICE
@@ -220,19 +220,19 @@ def test_a_control_no_widget_class_recognizes_is_reported_when_filled(admin_ui, 
     )
 
 
-def test_a_viewer_has_no_field_to_fill(admin_ui, product_viewer, product):
+def test_a_viewer_has_no_field_to_fill(admin_ui, product_viewer, widget_product):
     """A user who may only view gets every field rendered only, so none of them takes
     a value, not even the ones an editor would type into."""
     admin_ui.login(product_viewer)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     for name in page.fields:
         with pytest.raises(LookupError, match="is rendered only"):
             page.fields[name].fill("Gadget")
 
 
-def test_a_dictionary_fills_the_fields_it_names(admin_ui, superuser, category):
+def test_a_dictionary_fills_the_fields_it_names(admin_ui, superuser, tools_category):
     admin_ui.login(superuser)
 
     page = admin_ui.create(Product)
@@ -245,7 +245,7 @@ def test_a_dictionary_fills_the_fields_it_names(admin_ui, superuser, category):
             "is_active": False,
             "featured": True,
             "released_on": datetime.date(2026, 1, 15),
-            "category": str(category.pk),
+            "category": str(tools_category.pk),
         }
     )
 
@@ -256,17 +256,17 @@ def test_a_dictionary_fills_the_fields_it_names(admin_ui, superuser, category):
     assert page.fields["is_active"].value is False
     assert page.fields["featured"].value == YES
     assert page.fields["released_on"].value == "2026-01-15"
-    assert page.fields["category"].value == (str(category.pk), "Tools")
+    assert page.fields["category"].value == (str(tools_category.pk), "Tools")
 
 
 def test_a_change_page_takes_a_new_value_for_every_field(
-    admin_ui, product_editor, product, category
+    admin_ui, product_editor, widget_product, tools_category
 ):
     """The form comes with the record's own values, and populating replaces each one it
     names rather than adding to it."""
     admin_ui.login(product_editor)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
     page.populate(
         {
             "name": "Gadget",
@@ -276,7 +276,7 @@ def test_a_change_page_takes_a_new_value_for_every_field(
             "is_active": False,
             "featured": True,
             "released_on": datetime.date(2026, 3, 1),
-            "category": str(category.pk),
+            "category": str(tools_category.pk),
         }
     )
 
@@ -287,7 +287,7 @@ def test_a_change_page_takes_a_new_value_for_every_field(
     assert page.fields["is_active"].value is False
     assert page.fields["featured"].value == YES
     assert page.fields["released_on"].value == "2026-03-01"
-    assert page.fields["category"].value == (str(category.pk), "Tools")
+    assert page.fields["category"].value == (str(tools_category.pk), "Tools")
 
 
 def test_a_field_the_dictionary_does_not_name_stays_as_the_page_rendered_it(admin_ui, superuser):
@@ -364,10 +364,10 @@ def test_a_keyword_the_form_has_no_field_for_is_ignored(admin_ui, superuser):
     assert "color" not in page.fields
 
 
-def test_a_viewer_has_nothing_to_populate(admin_ui, product_viewer, product):
+def test_a_viewer_has_nothing_to_populate(admin_ui, product_viewer, widget_product):
     admin_ui.login(product_viewer)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
     page.populate({"name": "Gadget"})
 
     assert page.fields["name"].value == "Widget"
@@ -412,13 +412,13 @@ def test_a_field_a_property_answers_for_is_filled_with_what_it_returns(admin_ui,
     assert page.fields["sku"].value == "SKU-WIDGET"
 
 
-def test_a_model_instance_fills_the_add_page(admin_ui, superuser, released, category):
+def test_a_model_instance_fills_the_add_page(admin_ui, superuser, released_product, tools_category):
     """The record the admin would save, put back on a form: each attribute lands as the
     admin renders it, the related object as the option that stands for it."""
     admin_ui.login(superuser)
 
     page = admin_ui.create(Product)
-    page.populate(released)
+    page.populate(released_product)
 
     assert page.fields["name"].value == "Widget"
     assert page.fields["sku"].value == "SKU-1"
@@ -427,50 +427,50 @@ def test_a_model_instance_fills_the_add_page(admin_ui, superuser, released, cate
     assert page.fields["is_active"].value is True
     assert page.fields["featured"].value == UNKNOWN
     assert page.fields["released_on"].value == "2026-01-15"
-    assert page.fields["category"].value == (str(category.pk), "Tools")
+    assert page.fields["category"].value == (str(tools_category.pk), "Tools")
 
 
 def test_an_object_that_holds_nothing_clears_what_the_page_showed(
-    admin_ui, product_editor, released
+    admin_ui, product_editor, released_product
 ):
     """A record whose nullable fields are unset empties the date and puts the select
     back on its blank option, rather than leaving the old values standing."""
     admin_ui.login(product_editor)
 
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.populate(SimpleNamespace(released_on=None, category=None))
 
     assert page.fields["released_on"].value == ""
     assert page.fields["category"].value == BLANK_CHOICE
 
 
-def test_a_dictionary_may_carry_a_model_instance_for_a_select(admin_ui, superuser, category):
+def test_a_dictionary_may_carry_a_model_instance_for_a_select(admin_ui, superuser, tools_category):
     admin_ui.login(superuser)
 
     page = admin_ui.create(Product)
-    page.populate({"category": category})
+    page.populate({"category": tools_category})
 
-    assert page.fields["category"].value == (str(category.pk), "Tools")
+    assert page.fields["category"].value == (str(tools_category.pk), "Tools")
 
 
-def test_a_keyword_wins_over_the_object_for_the_same_field(admin_ui, superuser, released):
+def test_a_keyword_wins_over_the_object_for_the_same_field(admin_ui, superuser, released_product):
     admin_ui.login(superuser)
 
     page = admin_ui.create(Product)
-    page.populate(released, name="Gadget")
+    page.populate(released_product, name="Gadget")
 
     assert page.fields["name"].value == "Gadget"
     assert page.fields["sku"].value == "SKU-1"
 
 
 def test_an_object_without_the_forms_names_leaves_the_change_page_as_it_was(
-    admin_ui, product_editor, released, category
+    admin_ui, product_editor, released_product, tools_category
 ):
     """Silence is not an empty value: a source with none of the form's names changes
     nothing, so the record's own values stay on the form."""
     admin_ui.login(product_editor)
 
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.populate(SimpleNamespace(color="red"))
 
     assert page.fields["name"].value == "Widget"
@@ -480,7 +480,7 @@ def test_an_object_without_the_forms_names_leaves_the_change_page_as_it_was(
     assert page.fields["is_active"].value is True
     assert page.fields["featured"].value == UNKNOWN
     assert page.fields["released_on"].value == "2026-01-15"
-    assert page.fields["category"].value == (str(category.pk), "Tools")
+    assert page.fields["category"].value == (str(tools_category.pk), "Tools")
 
 
 @pytest.mark.parametrize(

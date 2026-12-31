@@ -3,7 +3,7 @@
 import pytest
 
 from django_admin_kit.pages import _with_page
-from helpers import count_page_loads
+from helpers import count_page_loads, product_names_shown
 from project.shop.admin import ProductAdmin
 from project.shop.models import Product
 
@@ -35,11 +35,6 @@ def many_products(db):
 def at_page(page, number):
     """Takes the browser to page ``number`` of the changelist, as its link would."""
     page.native.goto(f"{page.native.url.split('?')[0]}?p={number}")
-
-
-def names(page):
-    """The names of the products on the page shown, in order."""
-    return [row["name"].value for row in page.rows]
 
 
 def test_a_changelist_on_one_page_is_page_1_of_1(admin_ui, superuser, products):
@@ -161,7 +156,7 @@ def test_going_to_a_page_without_a_link_opens_it_in_one_load(
     assert page.works
     assert page.page_number == number
     assert page.page_count == 20
-    assert names(page) == [f"Product {number:02}"]
+    assert product_names_shown(page) == [f"Product {number:02}"]
 
 
 def test_the_rows_are_those_of_the_page_gone_to(admin_ui, superuser, per_page, many_products):
@@ -172,7 +167,7 @@ def test_the_rows_are_those_of_the_page_gone_to(admin_ui, superuser, per_page, m
 
     page.go_to_page(2)
 
-    assert names(page) == ["Product 03", "Product 04"]
+    assert product_names_shown(page) == ["Product 03", "Product 04"]
     assert page.count == 5
 
 
@@ -206,7 +201,7 @@ def test_the_search_filters_and_sort_stay_applied_on_another_page(
     assert page.search_term == "Product"
     assert page.filters["is_active"].selected == "Yes"
     assert page.sorted_columns == ["-name"]
-    assert names(page) == [f"Product {21 - number:02}"]
+    assert product_names_shown(page) == [f"Product {21 - number:02}"]
 
 
 @pytest.mark.parametrize(
@@ -371,7 +366,7 @@ def test_showing_all_puts_every_record_on_one_page(admin_ui, superuser, per_page
     assert page.page_number == 1
     assert page.page_count == 1
     assert page.count == 5
-    assert names(page) == [f"Product {number:02}" for number in range(1, 6)]
+    assert product_names_shown(page) == [f"Product {number:02}" for number in range(1, 6)]
 
 
 def test_showing_all_from_another_page_shows_them_all_too(

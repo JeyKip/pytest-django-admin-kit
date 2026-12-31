@@ -12,7 +12,7 @@ import pytest
 from django.contrib.auth.models import Permission, User
 
 from django_admin_kit.tools import PageTools
-from project.shop.models import Category, Feed, Product
+from project.shop.models import Category, Feed, Order, Product
 
 
 def grant(user, *codenames):
@@ -104,24 +104,49 @@ def passwordless_staff(db):
 
 
 @pytest.fixture
-def category(db):
+def tools_category(db):
     return Category.objects.create(name="Tools")
 
 
 @pytest.fixture
-def product(db):
+def toys_category(db):
+    """A second category next to `tools_category`, for a field that takes several."""
+    return Category.objects.create(name="Toys")
+
+
+@pytest.fixture
+def widget_product(db):
     return Product.objects.create(name="Widget", sku="SKU-1", price="10.00")
 
 
 @pytest.fixture
-def released(category):
+def bolt_product(db):
+    """A product named Bolt, next to `widget_product`, for a field that chooses among products."""
+    return Product.objects.create(name="Bolt", sku="SKU-Bolt", price="10.00")
+
+
+@pytest.fixture
+def nut_product(db):
+    """A product named Nut, next to `widget_product`, for a field that chooses among products."""
+    return Product.objects.create(name="Nut", sku="SKU-Nut", price="10.00")
+
+
+@pytest.fixture
+def washer_product(db):
+    """A product named Washer, next to `widget_product`, for a field that chooses among
+    products."""
+    return Product.objects.create(name="Washer", sku="SKU-Washer", price="10.00")
+
+
+@pytest.fixture
+def released_product(tools_category):
     """A product with every field filled in, so each one has a value to read."""
     return Product.objects.create(
         name="Widget",
         sku="SKU-1",
         price="10.00",
         released_on=datetime.date(2026, 1, 15),
-        category=category,
+        category=tools_category,
     )
 
 
@@ -131,8 +156,21 @@ def feed(db):
 
 
 @pytest.fixture
-def products(db):
-    return [
-        Product.objects.create(name=name, sku=f"SKU-{name}", price="10.00")
-        for name in ("Bolt", "Nut", "Washer")
-    ]
+def refreshed_feed(db):
+    """A feed that has been refreshed, so its admin keeps the mode from changing."""
+    return Feed.objects.create(
+        source="refreshed.csv",
+        refreshed_at=datetime.datetime(2026, 1, 15, 9, 30, tzinfo=datetime.timezone.utc),
+    )
+
+
+@pytest.fixture
+def order(db):
+    """An order without lines or deliveries, whose inlines a test fills."""
+    return Order.objects.create(reference="A-100")
+
+
+@pytest.fixture
+def products(bolt_product, nut_product, washer_product):
+    """The bolt, the nut and the washer, in the order the admin lists them, by name."""
+    return [bolt_product, nut_product, washer_product]

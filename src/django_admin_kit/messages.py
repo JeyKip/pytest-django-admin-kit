@@ -12,6 +12,7 @@ from typing import Callable, Iterator, Sequence, overload
 from django.contrib.messages.utils import get_level_tags
 from playwright.sync_api import Locator
 
+from ._html import css_classes
 from .rendered import text_of
 
 
@@ -117,5 +118,5 @@ def _level(item: Locator, levels: set[str]) -> str:
     Django draws a message with its extra tags and then its level tag, so the last class
     that is a level tag is the level, even when an extra tag spells one too.
     """
-    classes = (item.get_attribute("class") or "").split()
+    classes = css_classes(item)
     return next((tag for tag in reversed(classes) if tag in levels), "")

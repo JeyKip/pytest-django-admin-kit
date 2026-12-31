@@ -116,13 +116,13 @@ def test_the_first_widget_class_that_recognizes_a_field_reads_it(admin_ui, super
 
 @pytest.mark.parametrize("admin_ui_widgets", [Widgets([BareSelectWidget()])])
 def test_a_widget_class_recognizing_a_select_replaces_the_packages(
-    admin_ui, superuser, released, category
+    admin_ui, superuser, released_product, tools_category
 ):
     admin_ui.login(superuser)
 
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
 
-    assert page.fields["category"].value == str(category.pk)
+    assert page.fields["category"].value == str(tools_category.pk)
 
 
 @pytest.mark.parametrize("admin_ui_widgets", [Widgets([NoMarker()])])

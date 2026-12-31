@@ -1,20 +1,11 @@
 """The messages the admin shows after an operation, read from the page it leads to."""
 
-import datetime
-
 import pytest
 from django.contrib.messages.storage import base
 from django.contrib.messages.utils import get_level_tags
 
+from helpers import REQUIRED_PRODUCT_VALUES
 from project.shop.models import Feed, Product
-
-# Every field the product form requires, so the admin accepts the save.
-WIDGET = {
-    "name": "Widget",
-    "sku": "SKU-1",
-    "price": "10.00",
-    "released_on": datetime.date(2026, 1, 15),
-}
 
 ADDED = "The product “Widget” was added successfully."
 
@@ -66,7 +57,7 @@ def saved_product(admin_ui, superuser):
     """The result of adding a product the admin accepts."""
     admin_ui.login(superuser)
     page = admin_ui.create(Product)
-    page.populate(WIDGET)
+    page.populate(REQUIRED_PRODUCT_VALUES)
     return page.save()
 
 
@@ -98,10 +89,10 @@ def test_a_message_equals_its_pair_written_either_way_but_not_its_text(saved_pro
     assert message != ADDED
 
 
-def test_continuing_shows_the_message_on_the_same_page(admin_ui, superuser, released):
+def test_continuing_shows_the_message_on_the_same_page(admin_ui, superuser, released_product):
     """Uses the released product, because the form requires a release date."""
     admin_ui.login(superuser)
-    page = admin_ui.edit(released)
+    page = admin_ui.edit(released_product)
     page.populate(name="Gadget")
 
     result = page.save_and_continue()
@@ -112,10 +103,10 @@ def test_continuing_shows_the_message_on_the_same_page(admin_ui, superuser, rele
     ]
 
 
-def test_a_confirmed_deletion_says_so_on_the_changelist(admin_ui, superuser, product):
+def test_a_confirmed_deletion_says_so_on_the_changelist(admin_ui, superuser, widget_product):
     admin_ui.login(superuser)
 
-    result = admin_ui.delete(product).confirm_deleting()
+    result = admin_ui.delete(widget_product).confirm_deleting()
 
     assert result.page.messages == [("success", "The product “Widget” was deleted successfully.")]
 
@@ -131,18 +122,20 @@ def test_a_rejected_form_shows_errors_and_no_messages(admin_ui, superuser):
     assert result.page.messages == []
 
 
-def test_a_missing_object_reads_the_warning_the_index_shows_for_it(admin_ui, superuser, product):
+def test_a_missing_object_reads_the_warning_the_index_shows_for_it(
+    admin_ui, superuser, widget_product
+):
     """The page did not open, but the index it landed on says why."""
-    Product.objects.filter(pk=product.pk).delete()
+    Product.objects.filter(pk=widget_product.pk).delete()
     admin_ui.login(superuser)
 
-    page = admin_ui.edit(product)
+    page = admin_ui.edit(widget_product)
 
     assert page.missing
     # The admin's text has a typographic apostrophe, which the check for look-alike
     # characters would otherwise flag.
     assert page.messages == [
-        ("warning", f"Product with ID “{product.pk}” doesn’t exist. Perhaps it was deleted?")  # noqa: RUF001
+        ("warning", f"Product with ID “{widget_product.pk}” doesn’t exist. Perhaps it was deleted?")  # noqa: RUF001
     ]
 
 

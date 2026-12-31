@@ -6,7 +6,7 @@ import django
 import pytest
 
 from django_admin_kit.columns import SortDirection
-from helpers import count_page_loads
+from helpers import count_page_loads, product_names_shown
 from project.shop.models import Feed, Product
 
 # The product columns the user can sort by: the fields, and the method with an ordering.
@@ -309,10 +309,6 @@ def test_a_column_reads_how_it_is_sorted_now(admin_ui, superuser, products):
     assert page.sorted_columns == ["-name"]
 
 
-def names(page):
-    return [row["name"].value for row in page.rows]
-
-
 def loads_nothing(page, change):
     """Whether ``change`` leaves the browser on the same document, which a marker set on it
     survives only then."""
@@ -334,7 +330,7 @@ def test_making_an_unsorted_column_primary_sorts_by_it_first(admin_ui, superuser
     assert price.sort_priority == 1
     assert name.sort_direction == "asc"
     assert name.sort_priority == 2
-    assert names(page) == BY_PRICE
+    assert product_names_shown(page) == BY_PRICE
 
 
 @pytest.mark.parametrize("direction", ["desc", SortDirection.DESCENDING])
@@ -345,7 +341,7 @@ def test_a_column_is_made_primary_in_the_direction_asked(admin_ui, superuser, pr
     page.column("price").make_primary_sort(direction)
 
     assert page.sorted_columns == ["-price", "name"]
-    assert names(page) == BY_PRICE_DESCENDING
+    assert product_names_shown(page) == BY_PRICE_DESCENDING
 
 
 @pytest.mark.parametrize(("direction", "expected"), [("asc", "name"), ("desc", "-name")])
@@ -379,7 +375,7 @@ def test_making_the_primary_column_primary_the_other_way_flips_it(admin_ui, supe
     page.column("name").make_primary_sort("desc")
 
     assert page.sorted_columns == ["-name"]
-    assert names(page) == BY_NAME_DESCENDING
+    assert product_names_shown(page) == BY_NAME_DESCENDING
 
 
 @pytest.mark.parametrize("method", ["make_primary_sort", "set_sort_direction"])
@@ -463,7 +459,7 @@ def test_removing_the_last_sorted_column_leaves_no_column_marked(admin_ui, super
     page.column("name").remove_from_sort()
 
     assert page.sorted_columns == []
-    assert names(page) == UNSORTED
+    assert product_names_shown(page) == UNSORTED
 
 
 def test_removing_a_column_that_is_not_sorted_loads_nothing(admin_ui, superuser, priced):
@@ -511,7 +507,7 @@ def test_a_method_column_with_an_ordering_sorts_by_its_field(admin_ui, superuser
     page.column("is_released").make_primary_sort()
 
     assert page.sorted_columns == ["is_released", "name"]
-    assert names(page) == BY_RELEASE
+    assert product_names_shown(page) == BY_RELEASE
 
 
 def test_a_sort_keeps_the_search_and_the_filters_applied(admin_ui, superuser, priced):
@@ -524,7 +520,7 @@ def test_a_sort_keeps_the_search_and_the_filters_applied(admin_ui, superuser, pr
 
     assert page.search_term == "t"
     assert page.filters["is_active"].selected == "Yes"
-    assert names(page) == ["Bolt", "Nut"]
+    assert product_names_shown(page) == ["Bolt", "Nut"]
 
 
 def test_a_search_and_clearing_the_filters_keep_the_sort(admin_ui, superuser, priced):
@@ -572,7 +568,7 @@ def test_sorting_by_one_column_sorts_by_it_alone(admin_ui, superuser, priced):
     assert price.sort_priority == 1
     assert name.sort_direction is None
     assert name.sort_priority is None
-    assert names(page) == BY_PRICE
+    assert product_names_shown(page) == BY_PRICE
 
 
 def test_sorting_by_several_columns_sorts_by_them_in_the_order_given(admin_ui, superuser, priced):
@@ -587,7 +583,7 @@ def test_sorting_by_several_columns_sorts_by_them_in_the_order_given(admin_ui, s
     assert price.sort_priority == 1
     assert name.sort_direction == "asc"
     assert name.sort_priority == 2
-    assert names(page) == BY_PRICE_DESCENDING
+    assert product_names_shown(page) == BY_PRICE_DESCENDING
 
 
 def test_a_sort_replaces_the_one_before(admin_ui, superuser, priced):
@@ -625,7 +621,7 @@ def test_sorting_by_no_column_leaves_none_sorted(admin_ui, superuser, priced):
     page.sort()
 
     assert page.sorted_columns == []
-    assert names(page) == UNSORTED
+    assert product_names_shown(page) == UNSORTED
 
 
 def test_a_sort_read_from_the_headers_is_restored(admin_ui, superuser, priced):
@@ -638,7 +634,7 @@ def test_a_sort_read_from_the_headers_is_restored(admin_ui, superuser, priced):
     page.sort(*saved)
 
     assert page.sorted_columns == ["-price", "name"]
-    assert names(page) == BY_PRICE_DESCENDING
+    assert product_names_shown(page) == BY_PRICE_DESCENDING
 
 
 @pytest.mark.parametrize(
@@ -737,7 +733,7 @@ def test_sorting_by_the_columns_given_keeps_the_search_and_the_filters_applied(
 
     assert page.search_term == "t"
     assert page.filters["is_active"].selected == "Yes"
-    assert names(page) == ["Bolt", "Nut"]
+    assert product_names_shown(page) == ["Bolt", "Nut"]
 
 
 @pytest.mark.parametrize("columns", [("price",), ("sku", "-name"), ("sku", "price", "name")])

@@ -5,7 +5,7 @@ import pytest
 
 from django_admin_kit.widgets import Widgets
 from project.shop.kit_widgets import SwatchPickerWidget
-from project.shop.models import Category, Feed
+from project.shop.models import Feed
 
 # The feed's mode as the radio buttons offer it, by value and label. It has a default, so
 # the admin draws no blank option.
@@ -22,20 +22,15 @@ def admin_ui_widgets():
     return Widgets([SwatchPickerWidget()])
 
 
-@pytest.fixture
-def tools(db):
-    return Category.objects.create(name="Tools")
-
-
-def test_radio_buttons_read_as_the_choice_checked(admin_ui, superuser, tools):
-    feed = Feed.objects.create(source="catalog.csv", mode="replace", section=tools)
+def test_radio_buttons_read_as_the_choice_checked(admin_ui, superuser, tools_category):
+    feed = Feed.objects.create(source="catalog.csv", mode="replace", section=tools_category)
     admin_ui.login(superuser)
 
     page = admin_ui.edit(feed)
 
     assert page.fields["mode"].value == REPLACE
     assert page.fields["mode"].value.label == "Replace"
-    assert page.fields["section"].value == (str(tools.pk), "Tools")
+    assert page.fields["section"].value == (str(tools_category.pk), "Tools")
     assert page.fields["section"].value.label == "Tools"
 
 
@@ -77,19 +72,21 @@ def test_radio_buttons_are_filled_with_a_field_choice(admin_ui, superuser):
     ],
     ids=["model instance", "primary key", "primary key as text"],
 )
-def test_radio_buttons_of_objects_are_filled_with_one_of_them(admin_ui, superuser, tools, spelling):
+def test_radio_buttons_of_objects_are_filled_with_one_of_them(
+    admin_ui, superuser, tools_category, spelling
+):
     admin_ui.login(superuser)
     page = admin_ui.create(Feed)
 
-    page.fields["section"].fill(spelling(tools))
+    page.fields["section"].fill(spelling(tools_category))
 
-    assert page.fields["section"].value == (str(tools.pk), "Tools")
+    assert page.fields["section"].value == (str(tools_category.pk), "Tools")
 
 
-def test_none_checks_the_blank_radio_button(admin_ui, superuser, tools):
+def test_none_checks_the_blank_radio_button(admin_ui, superuser, tools_category):
     admin_ui.login(superuser)
     page = admin_ui.create(Feed)
-    page.fields["section"].fill(tools)
+    page.fields["section"].fill(tools_category)
 
     page.fields["section"].fill(None)
 
@@ -121,36 +118,36 @@ def test_a_value_radio_buttons_do_not_offer_is_refused(admin_ui, superuser):
     assert page.fields["mode"].value == APPEND
 
 
-def test_radio_buttons_offer_their_options_as_choices(admin_ui, superuser, tools):
+def test_radio_buttons_offer_their_options_as_choices(admin_ui, superuser, tools_category):
     admin_ui.login(superuser)
 
     page = admin_ui.create(Feed)
 
     assert page.fields["mode"].choices == [APPEND, REPLACE]
-    assert page.fields["section"].choices == [NO_SECTION, (str(tools.pk), "Tools")]
+    assert page.fields["section"].choices == [NO_SECTION, (str(tools_category.pk), "Tools")]
 
 
-def test_populate_fills_radio_buttons_from_a_saved_instance(admin_ui, superuser, tools):
-    other = Feed.objects.create(source="other.csv", mode="replace", section=tools)
+def test_populate_fills_radio_buttons_from_a_saved_instance(admin_ui, superuser, tools_category):
+    other = Feed.objects.create(source="other.csv", mode="replace", section=tools_category)
     admin_ui.login(superuser)
     page = admin_ui.create(Feed)
 
     page.populate(other)
 
     assert page.fields["mode"].value == REPLACE
-    assert page.fields["section"].value == (str(tools.pk), "Tools")
+    assert page.fields["section"].value == (str(tools_category.pk), "Tools")
 
 
-def test_checked_radio_buttons_are_stored(admin_ui, superuser, tools):
+def test_checked_radio_buttons_are_stored(admin_ui, superuser, tools_category):
     admin_ui.login(superuser)
     page = admin_ui.create(Feed)
-    page.populate(source="catalog.csv", mode="replace", section=tools)
+    page.populate(source="catalog.csv", mode="replace", section=tools_category)
 
     assert page.save().success
 
     feed = Feed.objects.get()
     assert feed.mode == "replace"
-    assert feed.section == tools
+    assert feed.section == tools_category
 
 
 def test_a_rejected_save_renders_back_the_radio_button_checked(admin_ui, superuser):
