@@ -144,3 +144,72 @@ def test_a_row_form_refuses_a_column_that_is_not_editable(admin_ui, superuser, w
         "The row has no editable column named 'name'. Editable columns: "
         "'sku', 'price', 'is_active', 'released_on', 'category'."
     )
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+@pytest.mark.parametrize(("column", "expected"), CELL_VALUES.values(), ids=CELL_VALUES.keys())
+def test_a_row_reads_an_editable_cell_as_what_its_control_holds(
+    admin_ui, superuser, released_product, column, expected
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.list(Product)
+
+    cell = page.rows[0][column]
+    assert cell.value == expected
+    assert cell.links == []
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_a_changelist_matches_editable_columns_by_what_their_controls_hold(
+    admin_ui, superuser, released_product, tools_category
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.list(Product)
+
+    stored = {
+        "name": "Widget",
+        "sku": "SKU-1",
+        "price": "10.00",
+        "is_active": True,
+        "released_on": "2026-01-15",
+        "category": FieldChoice(str(tools_category.pk), "Tools"),
+    }
+    assert page.contains(stored)
+    assert page.match([stored])
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_the_read_only_columns_next_to_editable_ones_read_as_rendered(
+    admin_ui, superuser, released_product
+):
+    admin_ui.login(superuser)
+
+    page = admin_ui.list(Product)
+
+    row = page.rows[0]
+    assert row["name"].value == "Widget"
+    assert row["featured"].value is None
+    assert row.object == released_product
+
+
+@pytest.mark.usefixtures("editable_product_changelist")
+def test_a_failed_match_shows_what_the_editable_cells_hold(admin_ui, superuser, released_product):
+    admin_ui.login(superuser)
+    page = admin_ui.list(Product)
+
+    with pytest.raises(AssertionError) as raised:
+        page.contains({"sku": "SKU-1", "price": "12.00"})
+
+    assert str(raised.value) == "\n".join(
+        [
+            "Expected row:",
+            "    {'sku': 'SKU-1', 'price': '12.00'}",
+            "",
+            "No matching row found.",
+            "",
+            "Actual rows:",
+            "    {'sku': 'SKU-1', 'price': '10.00'}",
+        ]
+    )

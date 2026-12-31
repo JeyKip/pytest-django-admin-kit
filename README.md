@@ -140,6 +140,9 @@ assert page.match([
 ])
 ```
 
+A cell of a column the user edits in place, under `list_editable`, reads as what its control
+holds, so a pattern matches it by that value.
+
 **Searching a changelist.** `search` types into the admin's search box and clicks its button.
 The same page then reads the results, so the count, summary and rows are what the search found.
 A search keeps any filters applied, `page.search("")` clears it, and on a changelist whose admin

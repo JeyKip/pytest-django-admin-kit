@@ -26,6 +26,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Add `ControlField` to `django_admin_kit.fields`, the base class of `FormField` that the widget classes now take. A widget subclass that annotates its argument as `FormField` annotates `ControlField` instead, or mypy reports the override.
 - Read the editable cells of a changelist with `list_editable`: `page.editable_columns` names their columns, and `row.form.fields` holds a row's cells by column name as `ChangelistField`s, read through the widget classes, with `row.form` `None` without any.
 
+### Fixed
+
+- A changelist cell of a `list_editable` column reads as what its control holds, so `page.contains()` and `page.match()` match editable columns. It used to read the text around the control, empty for an input, and a boolean one timed out waiting for an icon.
+
 ## [1.3.0] - 2026-11-25
 
 ### Added

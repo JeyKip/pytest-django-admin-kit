@@ -19,7 +19,7 @@ from playwright.sync_api import Locator, Page
 from ._html import css_classes
 from .fields import ControlField
 from .normalize import Normalizers
-from .rendered import RenderedValue, display_text
+from .rendered import Link, RenderedValue, display_text
 from .urls import AdminUrls, model_admin
 
 if TYPE_CHECKING:
@@ -27,6 +27,12 @@ if TYPE_CHECKING:
 
 # What selecting a row says on a changelist without an action bar, which has no checkboxes.
 NO_ACTIONS = "The changelist offers no actions, so its rows can't be selected."
+
+# The names the controls in each of a row's cells post, skipping the checkbox Django adds for
+# actions as the row's cells do. One browser call for the whole row, since a row is read often.
+_CONTROL_NAMES = """row => Array.from(row.querySelectorAll(":scope > th, :scope > td"))
+    .filter(cell => !cell.classList.contains("action-checkbox"))
+    .map(cell => Array.from(cell.querySelectorAll("[name]"), control => control.name))"""
 
 
 class Cell(RenderedValue):
@@ -149,23 +155,7 @@ class Row:
         The cells are the ones the page draws a control in, so this follows what the admin
         renders rather than its ``list_editable``: a popup, for one, draws none.
         """
-        admin = model_admin(self._urls.site, self._model)
-        fields = RowFields()
-        for cell, column in zip(self._cell_elements(), self._columns):
-            html_name = f"form-{self._index}-{column}"
-            if not _has_control(cell, html_name):
-                continue
-            fields[column] = ChangelistField(
-                cell,
-                column,
-                header=self._header(column),
-                language=self._language,
-                check=self._check,
-                normalizers=self._normalizers,
-                model_admin=admin,
-                widgets=self._widgets,
-                html_name=html_name,
-            )
+        fields = self._editable_fields(self._cell_elements())
         return RowForm(fields) if fields else None
 
     @property
@@ -247,16 +237,45 @@ class Row:
     @property
     def _cells(self) -> list[Cell]:
         admin = model_admin(self._urls.site, self._model)
-        return [
-            Cell(
+        elements = self._cell_elements()
+        editable_fields = self._editable_fields(elements)
+        cells: list[Cell] = []
+        for element, column in zip(elements, self._columns):
+            arguments: dict[str, Any] = {
+                "check": self._check,
+                "normalizers": self._normalizers,
+                "model_admin": admin,
+            }
+            if column in editable_fields:
+                control = editable_fields[column]
+                cells.append(_EditableCell(element, column, control=control, **arguments))
+            else:
+                cells.append(Cell(element, column, **arguments))
+        return cells
+
+    def _editable_fields(self, cells: list[Locator]) -> RowFields:
+        """The fields of the ``cells`` that hold a control posting under their column's name,
+        by column name."""
+        admin = model_admin(self._urls.site, self._model)
+        names = self._element.evaluate(_CONTROL_NAMES)
+        fields = RowFields()
+        for cell, column, posted in zip(cells, self._columns, names):
+            html_name = f"form-{self._index}-{column}"
+            # Some controls add to the name, such as "_0" for the date of a date and time.
+            if not any(name == html_name or name.startswith(f"{html_name}_") for name in posted):
+                continue
+            fields[column] = ChangelistField(
                 cell,
                 column,
+                header=self._header(column),
+                language=self._language,
                 check=self._check,
                 normalizers=self._normalizers,
                 model_admin=admin,
+                widgets=self._widgets,
+                html_name=html_name,
             )
-            for cell, column in zip(self._cell_elements(), self._columns)
-        ]
+        return fields
 
     def _cell_elements(self) -> list[Locator]:
         self._check()
@@ -330,7 +349,26 @@ class RowFields(Dict[str, ChangelistField]):
         )
 
 
-def _has_control(cell: Locator, html_name: str) -> bool:
-    """Whether ``cell`` holds a control that posts as ``html_name``. Some controls add to the
-    name, such as ``_0`` for the date of a date and time."""
-    return cell.locator(f'[name="{html_name}"], [name^="{html_name}_"]').count() > 0
+class _EditableCell(Cell):
+    """A cell of an editable column, which holds a control rather than a value the admin
+    rendered. It reads as what the control holds, so matching a row compares a pattern with
+    that. ``control`` is the cell's field in the row's form, and the other arguments are the
+    ones ``Cell`` takes."""
+
+    def __init__(
+        self, element: Locator, column: str, *, control: ChangelistField, **arguments: Any
+    ) -> None:
+        super().__init__(element, column, **arguments)
+        self._control = control
+
+    @property
+    def value(self) -> Any:
+        """What the cell's control holds, read through the widget classes as
+        ``ChangelistField.value`` reads it."""
+        return self._control.value
+
+    @property
+    def links(self) -> list[Link]:
+        """``[]``, since a control holds no link."""
+        self._check()
+        return []

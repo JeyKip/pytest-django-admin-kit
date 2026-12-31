@@ -1434,6 +1434,11 @@ assert page.match([    # done
 the positions of the others. A changelist of one row is `match([row])`; `match` always takes
 the list, so that a row of cell patterns is never mistaken for a list of rows.
 
+A cell of an editable column (section 8.9) holds a control rather than a value the admin
+rendered, so its `value` is what the control holds, read as the row form's field reads it, and
+its `links` are `[]`. Patterns match an editable column by that value, and a failure shows it.
+The other columns read as they always do. (done)
+
 ## 9.1 Matcher vocabulary (done)
 
 Expected values are matched using four things, and nothing else:
